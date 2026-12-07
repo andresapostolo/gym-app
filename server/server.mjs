@@ -56,7 +56,8 @@ let globalFails = [];          // marcas de tiempo de intentos fallidos
 let globalUntil = 0;
 function pruneFails(now) {
   for (const [k, v] of fails) if (v.until < now && now - v.since > WINDOW) fails.delete(k);
-  if (fails.size > 5000) fails.clear();
+  // si sigue muy grande, saco las más viejas (el Map conserva el orden de llegada)
+  for (const k of fails.keys()) { if (fails.size <= 4000) break; fails.delete(k); }
   globalFails = globalFails.filter(t => now - t < WINDOW);
 }
 setInterval(() => pruneFails(Date.now()), 60000).unref();
@@ -70,6 +71,14 @@ function authorized(req, ip) {
   if (f && (f.until > now || globalUntil > now)) return 'blocked';
   const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
   if (m && timingSafeEqual(h(m[1].trim()), CODE_H)) { fails.delete(ip); return 'ok'; }
+  // Durante el bloqueo global, todo intento fallido recibe la misma respuesta "bloqueado".
+  if (globalUntil > now) { recordFail(ip, now); return 'blocked'; }
+  recordFail(ip, now);
+  return 'no';
+}
+
+function recordFail(ip, now) {
+  const f = fails.get(ip);
   const cur = f && now - f.since < WINDOW ? f : { n: 0, since: now, until: 0 };
   cur.n++;
   if (cur.n >= 8) cur.until = now + WINDOW;
@@ -78,7 +87,6 @@ function authorized(req, ip) {
   globalFails.push(now);
   if (globalFails.length > 1000) globalFails = globalFails.slice(-200);
   if (globalFails.filter(t => now - t < WINDOW).length >= 60) globalUntil = now + WINDOW;
-  return 'no';
 }
 
 // Detrás de Traefik, la IP real es la ÚLTIMA de X-Forwarded-For (la agrega el proxy; las anteriores las puede inventar el cliente).
