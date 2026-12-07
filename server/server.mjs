@@ -47,15 +47,39 @@ function addUse() { used(); usage.count++; try { fs.writeFileSync(USAGE_FILE, JS
 // ---------- seguridad ----------
 const h = s => createHash('sha256').update(String(s)).digest();
 const CODE_H = h(CODE);
-const fails = new Map(); // ip -> {n, until}
+// Freno a intentos de adivinar el código: por IP y también global (por si alguien rota IPs).
+const WINDOW = 15 * 60000;
+const fails = new Map();       // ip -> {n, since, until}
+let globalFails = [];          // marcas de tiempo de intentos fallidos
+let globalUntil = 0;
+function pruneFails(now) {
+  for (const [k, v] of fails) if (v.until < now && now - v.since > WINDOW) fails.delete(k);
+  if (fails.size > 5000) fails.clear();
+  globalFails = globalFails.filter(t => now - t < WINDOW);
+}
+setInterval(() => pruneFails(Date.now()), 60000).unref();
+
 function authorized(req, ip) {
+  const now = Date.now();
   const f = fails.get(ip);
-  if (f && f.until > Date.now()) return 'blocked';
+  if (globalUntil > now || (f && f.until > now)) return 'blocked';
   const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
   if (m && timingSafeEqual(h(m[1].trim()), CODE_H)) { fails.delete(ip); return 'ok'; }
-  const n = (f?.n || 0) + 1;
-  fails.set(ip, { n, until: n >= 8 ? Date.now() + 15 * 60000 : 0 });
+  const cur = f && now - f.since < WINDOW ? f : { n: 0, since: now, until: 0 };
+  cur.n++;
+  if (cur.n >= 8) cur.until = now + WINDOW;
+  if (fails.size > 5000) pruneFails(now);
+  fails.set(ip, cur);
+  globalFails.push(now);
+  if (globalFails.length > 1000) globalFails = globalFails.slice(-200);
+  if (globalFails.filter(t => now - t < WINDOW).length >= 60) globalUntil = now + WINDOW;
   return 'no';
+}
+
+// Detrás de Traefik, la IP real es la ÚLTIMA de X-Forwarded-For (la agrega el proxy; las anteriores las puede inventar el cliente).
+function clientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  return xff.length ? xff[xff.length - 1] : String(req.socket.remoteAddress || '');
 }
 function cors(req, res) {
   const o = req.headers.origin || '';
@@ -164,7 +188,7 @@ const server = http.createServer(async (req, res) => {
   cors(req, res);
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, 'http://x');
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const ip = clientIp(req);
 
   if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true });
 
