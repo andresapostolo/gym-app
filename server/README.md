@@ -15,7 +15,7 @@ Se despliega en Easypanel como una app nueva (build desde este repo, carpeta `/s
 | `CLAUDE_MODEL` | `sonnet` (por defecto), `opus` o `haiku`. |
 | `ALLOWED_ORIGINS` | Desde qué webs se acepta (por defecto `https://andresapostolo.github.io`). |
 
-Puerto interno: **8787**. Montar un volumen en `/data` para que el contador diario sobreviva a los reinicios (opcional).
+Puerto interno: el que diga la variable `PORT` (Easypanel pone **80**; si no, 8787). En el dominio de Easypanel usá protocolo **HTTP** y ese puerto. Montar un volumen en `/data` para que el contador diario sobreviva a los reinicios (opcional).
 
 ## Endpoints
 
