@@ -235,3 +235,25 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => console.log(`Mi Gym IA escuchando en :${PORT} · modelo ${MODEL} · tope ${LIMIT}/día`));
+
+// ---------- Mantener despierto Supabase ----------
+// El plan gratis pausa el proyecto tras 7 días sin actividad: cada 5 días hago una consulta mínima.
+// (La URL y la clave publishable son públicas; las mismas que usa la app en js/config.js.)
+const SB_URL = process.env.SUPABASE_URL || 'https://ruwxqqxoihfzazpaaarq.supabase.co';
+const SB_KEY = process.env.SUPABASE_KEY || 'sb_publishable_HFLVCodmkULGY8VwV8bVTg_AyktSi4H';
+const PING_EVERY = (+process.env.KEEPALIVE_DAYS || 5) * 86400000;
+const PING_FILE = path.join(DATA, 'supabase-ping.json');
+async function keepAlive() {
+  let last = 0;
+  try { last = JSON.parse(fs.readFileSync(PING_FILE, 'utf8')).at || 0; } catch { }
+  if (Date.now() - last < PING_EVERY) return;
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/gym_docs?select=id&limit=1`, { headers: { apikey: SB_KEY } });
+    console.log(`Supabase keep-alive: ${r.status}`);
+    if (r.ok) fs.writeFileSync(PING_FILE, JSON.stringify({ at: Date.now() }));
+  } catch (e) { console.error('Supabase keep-alive falló:', e.message); }
+}
+if (SB_URL && SB_KEY && process.env.KEEPALIVE_DAYS !== '0') {
+  setTimeout(keepAlive, 60000).unref();                 // al arrancar (después de 1 minuto)
+  setInterval(keepAlive, 3600000).unref();              // y reviso cada hora si ya pasaron los días
+}

@@ -14,6 +14,7 @@ Se despliega en Easypanel como una app nueva (build desde este repo, carpeta `/s
 | `DAILY_LIMIT` | Tope de consultas por día (por defecto 40). |
 | `CLAUDE_MODEL` | `sonnet` (por defecto), `opus` o `haiku`. |
 | `ALLOWED_ORIGINS` | Desde qué webs se acepta (por defecto `https://andresapostolo.github.io`). |
+| `KEEPALIVE_DAYS` | Cada cuántos días consulta Supabase para que el plan gratis no lo pause (por defecto 5; `0` lo apaga). |
 
 Puerto interno: el que diga la variable `PORT` (Easypanel pone **80**; si no, 8787). En el dominio de Easypanel usá protocolo **HTTP** y ese puerto. Montar un volumen en `/data` para que el contador diario sobreviva a los reinicios (opcional).
 
