@@ -10,6 +10,6 @@
 //  por el login y las reglas de seguridad (RLS) del archivo supabase.sql.
 // ─────────────────────────────────────────────────────────────
 window.GYM_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: ''
+  supabaseUrl: 'https://ruwxqqxoihfzazpaaarq.supabase.co',
+  supabaseAnonKey: 'sb_publishable_HFLVCodmkULGY8VwV8bVTg_AyktSi4H'
 };
