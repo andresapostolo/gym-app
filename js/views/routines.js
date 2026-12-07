@@ -5,6 +5,7 @@ import { nav, rerender } from '../router.js';
 import { ic, esc, DAYS_LONG, DAYS_LETTER, WEEK_ORDER, openSheet, confirmDialog, toast, parseNum } from '../ui.js';
 import { sortedRoutines, estMinutes, itemSummary, startRoutine } from './today.js';
 import { openPicker } from './picker.js';
+import { isPerSet, repTargets } from '../stats.js';
 
 const COLORS = ['#c6f432', '#4cc9f0', '#ff9f43', '#f72585', '#9b5de5', '#2ec4b6', '#ffd166', '#ef476f'];
 const RESTS = [30, 45, 60, 90, 120, 180];
@@ -130,8 +131,9 @@ function editItem(r, i, save) {
     ${t === 'w' || t === 'r' ? `
       <label class="lbl">Series</label>
       <div class="stepper big"><button data-act="sets" data-d="-1">${ic('minus')}</button><b class="sv">${sets}</b><button data-act="sets" data-d="1">${ic('plus')}</button></div>
-      <label class="lbl">Repeticiones (ej: 10, 8-12)</label>
+      <label class="lbl">Repeticiones</label>
       <input class="input" data-in="reps" value="${esc(it.reps || '')}" inputmode="text" placeholder="10-12">
+      <p class="muted small reps-help">${esc(repsHelp(it.reps, sets))}</p>
       <label class="lbl">Descanso entre series</label>
       <div class="chips wrap">${RESTS.map(s => `<button class="chip ${rest === s ? 'on' : ''}" data-act="rest" data-s="${s}">${s < 60 ? s + 's' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')}</button>`).join('')}</div>
       <input class="input mt-s" data-in="rest-in" inputmode="numeric" value="${rest}" placeholder="Segundos">` : ''}
@@ -148,8 +150,8 @@ function editItem(r, i, save) {
     title: 'Ejercicio de la rutina',
     html: html(),
     handlers: {
-      sets: el => { sets = Math.max(1, Math.min(20, sets + +el.dataset.d)); it.sets = sets; s.el.querySelector('.sv').textContent = sets; save(); },
-      reps: el => { it.reps = el.value.trim(); save(); },
+      sets: el => { sets = Math.max(1, Math.min(20, sets + +el.dataset.d)); it.sets = sets; s.el.querySelector('.sv').textContent = sets; save(); updHelp(); },
+      reps: el => { it.reps = el.value.trim(); save(); updHelp(); },
       rest: el => {
         rest = +el.dataset.s; it.rest = rest; save();
         s.el.querySelectorAll('[data-act="rest"]').forEach(b => b.classList.toggle('on', +b.dataset.s === rest));
@@ -167,4 +169,13 @@ function editItem(r, i, save) {
     },
     onClose: () => rerender()
   });
+  function updHelp() { const h = s.el.querySelector('.reps-help'); if (h) h.textContent = repsHelp(it.reps, sets); }
+}
+
+// Explica cómo se interpreta lo que escribiste en repeticiones
+function repsHelp(reps, n) {
+  if (!String(reps || '').match(/\d/)) return 'Ej: 10-12 (rango) o 12-10-8 (una cantidad por serie, pirámide).';
+  if (isPerSet(reps)) return 'Pirámide → ' + repTargets(reps, n).map((t, j) => `serie ${j + 1}: ${t.lo}`).join(' · ');
+  const t = repTargets(reps, 1)[0];
+  return t.lo === t.hi ? `${t.lo} reps en cada serie.` : `Entre ${t.lo} y ${t.hi} reps en cada serie. Cuando llegues a ${t.hi} en todas, la app te sugiere subir el peso.`;
 }

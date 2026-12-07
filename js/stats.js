@@ -92,16 +92,36 @@ export function repRange(reps) {
   return { lo, hi };
 }
 
-// Sugerencia de progresión: si la última vez completaste todas las series con el máximo de reps, subí el peso.
+// Objetivo de reps de cada serie.
+//  "10-12"            → rango, igual para todas las series
+//  "12-10-8", "12/10/8", "12, 10, 8" o "12-10" → una cantidad por serie (pirámide)
+export function isPerSet(reps) {
+  const s = String(reps || '');
+  const m = s.match(/\d+/g) || [];
+  return /[\/,]/.test(s) || m.length >= 3 || (m.length === 2 && +m[0] > +m[1]);
+}
+export function repTargets(reps, n) {
+  const m = (String(reps || '').match(/\d+/g) || []).map(Number);
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    if (!m.length) out.push({ lo: null, hi: null });
+    else if (isPerSet(reps)) { const v = m[Math.min(j, m.length - 1)]; out.push({ lo: v, hi: v }); }
+    else out.push({ lo: m[0], hi: m[1] ?? m[0] });
+  }
+  return out;
+}
+
+// Sugerencia de progresión: si la última vez hiciste todas las series con las reps objetivo
+// (el máximo del rango, o la cantidad de cada serie en una pirámide), devuelve cuántos kg sumar a cada serie.
 export function suggestion(target, last) {
   if (!last || !target) return null;
   const sets = last.entry.sets || [];
-  const { hi } = repRange(target.reps);
-  if (!hi || !sets.length || sets.length < (+target.sets || 1)) return null;
-  const w = Math.max(...sets.map(s => s.w || 0));
-  if (!w) return null;
-  const top = sets.filter(s => (s.w || 0) === w);
-  if (top.every(s => (s.r || 0) >= hi)) return w + store.settings().inc;
+  const n = +target.sets || 1;
+  if (!sets.length || sets.length < n) return null;
+  if (!sets.some(s => s.w)) return null;
+  const tg = repTargets(target.reps, sets.length);
+  if (!tg[0].hi) return null;
+  if (sets.every((s, j) => (s.r || 0) >= tg[j].hi)) return store.settings().inc;
   return null;
 }
 

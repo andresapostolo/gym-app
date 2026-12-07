@@ -4,7 +4,7 @@ import * as stats from '../stats.js';
 import * as W from '../workout.js';
 import { getEx, anim } from '../catalog.js';
 import { nav, rerender } from '../router.js';
-import { ic, esc, fmtKg, fmtDateShort, parseNum, openSheet, confirmDialog, toast, vibrate } from '../ui.js';
+import { ic, esc, fmtKg, fmtDate, parseNum, openSheet, confirmDialog, toast, vibrate } from '../ui.js';
 import { openPicker } from './picker.js';
 import { plateCalc, warmupSheet } from './tools.js';
 
@@ -12,18 +12,42 @@ const $v = () => document.getElementById('view');
 
 const isDone = e => (e.type === 'w' || e.type === 'r') ? (e.sets.length > 0 && e.sets.every(s => s.done)) : !!e.done;
 
-// Valor sugerido (gris) para cada campo: lo que pusiste en la serie anterior,
-// si no, lo que hiciste la última vez, si no, el objetivo de la rutina.
+// Valor sugerido (gris) para cada serie.
+// Peso: el de esa misma serie la última vez. Si en esta sesión ya cambiaste la serie anterior,
+// se aplica la misma diferencia (ej. la semana pasada 60-70-80, hoy arrancás con 62,5 → sugiere 72,5 y 82,5).
+// Reps: el objetivo de esa serie si la rutina es en pirámide (12-10-8); si no, lo que hiciste la última vez.
 function placeholder(e, j, last) {
   const prev = j > 0 ? e.sets[j - 1] : null;
   const prevP = j > 0 ? placeholder(e, j - 1, last) : { w: null, r: null };
   const ls = last?.entry?.sets || [];
-  const lsj = ls[j];
-  const { lo } = stats.repRange(e.target.reps);
-  return {
-    w: prev?.w ?? lsj?.w ?? prevP.w ?? null,
-    r: prev?.r ?? lsj?.r ?? prevP.r ?? lo ?? null
-  };
+  const lsj = ls[j], lsPrev = j > 0 ? ls[j - 1] : null;
+  const tg = stats.repTargets(e.target.reps, e.sets.length)[j] || {};
+  let w;
+  if (lsj?.w != null) {
+    const prevW = prev?.w ?? prevP.w;
+    const delta = (prevW != null && lsPrev?.w != null) ? prevW - lsPrev.w : 0;
+    w = Math.max(0, Math.round((lsj.w + delta) * 100) / 100);
+  } else w = prev?.w ?? prevP.w ?? null;
+  const r = stats.isPerSet(e.target.reps)
+    ? (tg.lo ?? lsj?.r ?? prev?.r ?? null)
+    : (lsj?.r ?? prev?.r ?? prevP.r ?? tg.lo ?? null);
+  return { w, r };
+}
+
+const setsTxt = (type, sets) => type === 'w'
+  ? (sets || []).map(s => `${fmtKg(s.w)}×${s.r}`).join(' · ')
+  : (sets || []).map(s => s.r).join(' · ') + ' reps';
+
+function showHistory(exId, before) {
+  const ex = getEx(exId);
+  const h = stats.history(exId).filter(x => x.x < before).reverse().slice(0, 8);
+  openSheet({
+    title: ex.name,
+    html: h.length ? `<p class="muted small">Tus últimas veces (la más reciente arriba):</p>
+      ${h.map(x => `<div class="hist-row"><span>${fmtDate(x.x)}</span><b>${esc(x.e.sets ? setsTxt(x.e.type, x.e.sets) : `${fmtKg(x.e.dur)} ${x.e.unit || 'min'}`)}</b></div>`).join('')}
+      <a class="btn btn-ghost btn-block mt" href="#/ejercicio/${encodeURIComponent(exId)}">Ver gráfico y récords</a>`
+      : '<p class="muted">Todavía no hiciste este ejercicio.</p>'
+  });
 }
 
 function stepper(i, j, f, v, p) {
@@ -50,13 +74,16 @@ function entryCard(e, i, a) {
   if (last) {
     const le = last.entry;
     let txt = '';
-    if (e.type === 'w') txt = (le.sets || []).map(s => `${fmtKg(s.w)}×${s.r}`).join(' · ');
-    else if (e.type === 'r') txt = (le.sets || []).map(s => s.r).join(' · ') + ' reps';
+    if (e.type === 'w' || e.type === 'r') txt = setsTxt(e.type, le.sets);
     else if (e.type === 't') txt = `${fmtKg(le.dur)} ${le.unit || 'min'}`;
-    if (txt) lastLine = `<div class="last"><span>Última vez · ${fmtDateShort(last.session.start)}</span><b>${esc(txt)}</b></div>`;
+    if (txt) lastLine = `<button class="last" data-act="hist" data-i="${i}"><span>Última vez · ${fmtDate(last.session.start)}</span><b>${esc(txt)}</b>${ic('right', 'chev')}</button>`;
   }
-  const sug = e.type === 'w' ? stats.suggestion(e.target, last) : null;
-  const sugChip = sug && !done ? `<button class="sug" data-act="apply-sug" data-i="${i}" data-w="${sug}">💡 La última vez completaste todo: probá con ${fmtKg(sug)} kg</button>` : '';
+  const inc = e.type === 'w' ? stats.suggestion(e.target, last) : null;
+  let sugChip = '';
+  if (inc && !done) {
+    const next = (last.entry.sets || []).map(s => fmtKg((s.w || 0) + inc)).join(' · ');
+    sugChip = `<button class="sug" data-act="apply-sug" data-i="${i}" data-inc="${inc}">💡 La última vez hiciste todas las reps. Probá con +${fmtKg(inc)} kg: <b>${esc(next)}</b> <u>Usar</u></button>`;
+  }
 
   let body = '';
   if (e.type === 'w' || e.type === 'r') {
@@ -224,11 +251,17 @@ export function render() {
       W.saveActive(); refreshCard(a, i);
     },
     'apply-sug'(el) {
-      const i = +el.dataset.i, w = +el.dataset.w;
-      a.entries[i].sets.forEach(s => { if (!s.done) s.w = w; });
+      const i = +el.dataset.i, inc = +el.dataset.inc;
+      const e = a.entries[i];
+      const ls = stats.lastEntry(e.exId, a.start)?.entry.sets || [];
+      e.sets.forEach((s, j) => {
+        const base = ls[j] || ls[ls.length - 1];
+        if (!s.done && base) s.w = Math.round(((base.w || 0) + inc) * 100) / 100;
+      });
       W.saveActive(); refreshCard(a, i);
-      toast(`Peso actualizado a ${fmtKg(w)} kg`);
+      toast(`Sumé ${fmtKg(inc)} kg a cada serie 💪`);
     },
+    hist(el) { showHistory(a.entries[+el.dataset.i].exId, a.start); },
     note(el) { a.entries[+el.dataset.i].note = el.value; W.saveActive(); },
     notes(el) { a.notes = el.value; W.saveActive(); },
     info(el) { showInfo(getEx(a.entries[+el.dataset.i].exId)); },
