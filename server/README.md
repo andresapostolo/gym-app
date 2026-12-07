@@ -10,7 +10,7 @@ Se despliega en Easypanel como una app nueva (build desde este repo, carpeta `/s
 | Variable | Qué es |
 |---|---|
 | `CLAUDE_CODE_OAUTH_TOKEN` | Token de tu cuenta de Claude. Se saca en tu PC con `claude setup-token`. **Nunca lo subas al repo.** |
-| `GYM_ACCESS_CODE` | Código de acceso personal (mínimo 16 caracteres). Es el mismo que cargás en la app → Ajustes → Inteligencia artificial. |
+| `GYM_ACCESS_CODE` | Código de acceso personal (mínimo 20 caracteres al azar, con letras y números). Es el mismo que cargás en la app → Ajustes → Inteligencia artificial. |
 | `DAILY_LIMIT` | Tope de consultas por día (por defecto 40). |
 | `CLAUDE_MODEL` | `sonnet` (por defecto), `opus` o `haiku`. |
 | `ALLOWED_ORIGINS` | Desde qué webs se acepta (por defecto `https://andresapostolo.github.io`). |
