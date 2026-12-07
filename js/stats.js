@@ -1,0 +1,138 @@
+// Cálculos sobre el historial: última vez, récords, 1RM, rachas, volumen.
+import * as store from './store.js';
+import { getEx } from './catalog.js';
+
+// 1RM estimado (fórmula de Epley)
+export const e1rm = (w, r) => (!w || !r) ? 0 : r === 1 ? w : w * (1 + r / 30);
+
+export const dateKey = ts => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export function sessions() {
+  return store.all('session').sort((a, b) => b.start - a.start);
+}
+
+export function lastEntry(exId, before = Infinity) {
+  for (const s of sessions()) {
+    if (s.start >= before) continue;
+    const e = s.entries.find(x => x.exId === exId);
+    if (e) return { session: s, entry: e };
+  }
+  return null;
+}
+
+export function volume(s) {
+  let v = 0;
+  for (const e of s.entries) if (e.type === 'w') for (const st of e.sets || []) v += (st.w || 0) * (st.r || 0);
+  return v;
+}
+export const setCount = s => s.entries.reduce((n, e) => n + (e.sets ? e.sets.length : 1), 0);
+
+export function entryBest(e) {
+  let maxW = 0, best = 0, maxR = 0, vol = 0, bestSet = null;
+  for (const st of e.sets || []) {
+    const w = st.w || 0, r = st.r || 0;
+    if (w > maxW) maxW = w;
+    if (r > maxR) maxR = r;
+    const k = e1rm(w, r);
+    if (k > best) { best = k; bestSet = st; }
+    vol += w * r;
+  }
+  return { maxW, best, maxR, vol, bestSet, dur: e.dur || 0 };
+}
+
+export function bests(exId, before = Infinity) {
+  const out = { maxW: 0, best: 0, maxR: 0, maxDur: 0, count: 0, maxWSet: null, date: null };
+  for (const s of sessions()) {
+    if (s.start >= before) continue;
+    for (const e of s.entries) {
+      if (e.exId !== exId) continue;
+      out.count++;
+      const b = entryBest(e);
+      if (b.maxW > out.maxW) { out.maxW = b.maxW; out.date = s.start; out.maxWSet = (e.sets || []).find(x => x.w === b.maxW); }
+      if (b.best > out.best) out.best = b.best;
+      if (b.maxR > out.maxR) out.maxR = b.maxR;
+      if (b.dur > out.maxDur) out.maxDur = b.dur;
+    }
+  }
+  return out;
+}
+
+export function history(exId) {
+  const out = [];
+  for (const s of sessions()) {
+    for (const e of s.entries) if (e.exId === exId) out.push({ x: s.start, s, e, ...entryBest(e) });
+  }
+  return out.reverse();
+}
+
+// Récords conseguidos en un entrenamiento
+export function prsForSession(s) {
+  const prs = [];
+  for (const e of s.entries) {
+    if (e.type !== 'w' && e.type !== 'r') continue;
+    const prev = bests(e.exId, s.start);
+    if (!prev.count) continue; // primera vez: no cuenta como récord
+    const b = entryBest(e);
+    if (e.type === 'w') {
+      if (b.maxW > prev.maxW) prs.push({ exId: e.exId, name: e.name, text: `Peso máximo: ${b.maxW} kg` });
+      else if (b.best > prev.best + 0.01) prs.push({ exId: e.exId, name: e.name, text: `1RM estimado: ${Math.round(b.best * 10) / 10} kg` });
+    } else if (b.maxR > prev.maxR) prs.push({ exId: e.exId, name: e.name, text: `Más repeticiones: ${b.maxR}` });
+  }
+  return prs;
+}
+
+// Rango de reps "10-12" → { lo: 10, hi: 12 }
+export function repRange(reps) {
+  const m = String(reps || '').match(/\d+/g);
+  if (!m) return { lo: null, hi: null };
+  const lo = +m[0], hi = +(m[1] || m[0]);
+  return { lo, hi };
+}
+
+// Sugerencia de progresión: si la última vez completaste todas las series con el máximo de reps, subí el peso.
+export function suggestion(target, last) {
+  if (!last || !target) return null;
+  const sets = last.entry.sets || [];
+  const { hi } = repRange(target.reps);
+  if (!hi || !sets.length || sets.length < (+target.sets || 1)) return null;
+  const w = Math.max(...sets.map(s => s.w || 0));
+  if (!w) return null;
+  const top = sets.filter(s => (s.w || 0) === w);
+  if (top.every(s => (s.r || 0) >= hi)) return w + store.settings().inc;
+  return null;
+}
+
+// Semana empezando el lunes
+export function weekStart(ts) {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+export function weekStreak() {
+  const weeks = new Set(sessions().map(s => weekStart(s.start)));
+  let w = weekStart(Date.now());
+  if (!weeks.has(w)) w -= 7 * 86400000;
+  let n = 0;
+  while (weeks.has(w)) { n++; w = weekStart(w - 3 * 86400000); }
+  return n;
+}
+
+// Series por grupo muscular en los últimos N días
+export function setsByGroup(days = 30) {
+  const from = Date.now() - days * 86400000;
+  const out = {};
+  for (const s of sessions()) {
+    if (s.start < from) break;
+    for (const e of s.entries) {
+      if (e.type !== 'w' && e.type !== 'r') continue;
+      const g = getEx(e.exId).group || 'otro';
+      out[g] = (out[g] || 0) + (e.sets || []).length;
+    }
+  }
+  return out;
+}
