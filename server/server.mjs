@@ -61,10 +61,12 @@ setInterval(() => pruneFails(Date.now()), 60000).unref();
 
 function authorized(req, ip) {
   const now = Date.now();
-  const f = fails.get(ip);
-  if (globalUntil > now || (f && f.until > now)) return 'blocked';
+  // El código correcto siempre entra, así un ataque no te deja afuera a vos.
+  // (El código es largo y al azar: adivinarlo durante un bloqueo es imposible en la práctica.)
   const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
   if (m && timingSafeEqual(h(m[1].trim()), CODE_H)) { fails.delete(ip); return 'ok'; }
+  const f = fails.get(ip);
+  if (globalUntil > now || (f && f.until > now)) return 'blocked';
   const cur = f && now - f.since < WINDOW ? f : { n: 0, since: now, until: 0 };
   cur.n++;
   if (cur.n >= 8) cur.until = now + WINDOW;
