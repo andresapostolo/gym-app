@@ -29,7 +29,7 @@ export function render() {
       ${lineChart(pts, { unit: isW ? ' kg' : '' })}
       <div class="stats">
         ${isW ? `<div class="stat"><small>Peso máximo</small><b>${fmtKg(b.maxW)} kg</b></div><div class="stat"><small>1RM estimado</small><b>${fmtKg(Math.round(b.best * 2) / 2)} kg</b></div>`
-          : `<div class="stat"><small>Reps máximas</small><b>${b.maxR}</b></div>`}
+          : `<div class="stat"><small>Reps máximas</small><b>${esc(b.maxR)}</b></div>`}
         <div class="stat"><small>Veces</small><b>${b.count}</b></div>
       </div>
       <a class="btn btn-ghost btn-block" href="#/ejercicio/${encodeURIComponent(sel)}">Ver ficha del ejercicio</a>`;

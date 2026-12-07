@@ -46,11 +46,11 @@ export function renderDetail(id) {
   let chart = '', recs = '';
   if (t === 'w') {
     chart = lineChart(h.map(x => ({ x: x.x, y: Math.round(x.best * 10) / 10 })), { unit: ' kg' });
-    recs = `<div class="stat"><small>Peso máximo</small><b>${b.maxW ? fmtKg(b.maxW) + ' kg' : '–'}</b>${b.maxWSet ? `<span class="muted small">× ${b.maxWSet.r} reps</span>` : ''}</div>
+    recs = `<div class="stat"><small>Peso máximo</small><b>${b.maxW ? fmtKg(b.maxW) + ' kg' : '–'}</b>${b.maxWSet ? `<span class="muted small">× ${esc(b.maxWSet.r)} reps</span>` : ''}</div>
       <div class="stat"><small>1RM estimado</small><b>${b.best ? fmtKg(Math.round(b.best * 2) / 2) + ' kg' : '–'}</b></div>`;
   } else if (t === 'r') {
     chart = lineChart(h.map(x => ({ x: x.x, y: x.maxR })), { fmt: v => Math.round(v) });
-    recs = `<div class="stat"><small>Más reps en una serie</small><b>${b.maxR || '–'}</b></div>`;
+    recs = `<div class="stat"><small>Más reps en una serie</small><b>${esc(b.maxR || '–')}</b></div>`;
   } else if (t === 't') {
     chart = lineChart(h.map(x => ({ x: x.x, y: x.dur })), { fmt: v => Math.round(v), unit: ' ' + (ex.unit || 'min') });
     recs = `<div class="stat"><small>Mayor duración</small><b>${b.maxDur ? fmtKg(b.maxDur) + ' ' + esc(ex.unit || 'min') : '–'}</b></div>`;

@@ -78,7 +78,7 @@ export function renderDetail(id, flag) {
       const best = stats.entryBest(e).bestSet;
       body = `<div class="sets-view">${e.sets.map((st, j) => `<button class="sv-row" data-act="edit-set" data-i="${i}" data-j="${j}">
         <span class="set-n">${j + 1}</span>
-        <span>${e.type === 'w' ? `<b>${fmtKg(st.w)}</b> kg × <b>${st.r}</b>` : `<b>${st.r}</b> reps`}</span>
+        <span>${e.type === 'w' ? `<b>${fmtKg(st.w)}</b> kg × <b>${esc(st.r)}</b>` : `<b>${esc(st.r)}</b> reps`}</span>
         ${st === best && prIds.has(e.exId) ? `<span class="pr">${ic('trophy')} PR</span>` : ''}
       </button>`).join('')}</div>`;
     } else if (e.type === 't') body = `<p class="muted">${fmtKg(e.dur)} ${esc(e.unit || 'min')}</p>`;
@@ -115,7 +115,7 @@ export function renderDetail(id, flag) {
           title: `${e.name} · serie ${+el.dataset.j + 1}`,
           html: `<div class="grid2">
             ${e.type === 'w' ? `<div><label class="lbl">Peso (kg)</label><input class="input big-in" id="es-w" inputmode="decimal" value="${fmtKg(st.w)}"></div>` : ''}
-            <div><label class="lbl">Reps</label><input class="input big-in" id="es-r" inputmode="numeric" value="${st.r ?? ''}"></div></div>
+            <div><label class="lbl">Reps</label><input class="input big-in" id="es-r" inputmode="numeric" value="${esc(st.r ?? '')}"></div></div>
             <div class="btn-row"><button class="btn btn-ghost danger" data-act="rm">${ic('trash')} Borrar serie</button>
             <button class="btn btn-primary" data-act="ok">Guardar</button></div>`,
           handlers: {

@@ -51,7 +51,7 @@ function itemRow(it, i, n) {
   return `<div class="item-row">
     <button class="item-main" data-act="edit-item" data-i="${i}">
       ${thumb(ex, 'thumb sm')}
-      <div class="lr-main"><b>${esc(ex.name)}</b><small>${esc(itemSummary(it))}${ex.type === 'w' || ex.type === 'r' ? ` · ${it.rest || 0}s` : ''}${it.note ? ' · 📝' : ''}</small></div>
+      <div class="lr-main"><b>${esc(ex.name)}</b><small>${esc(itemSummary(it))}${ex.type === 'w' || ex.type === 'r' ? ` · ${+it.rest || 0}s` : ''}${it.note ? ' · 📝' : ''}</small></div>
     </button>
     <div class="item-tools">
       <button class="icon-btn sm" data-act="up" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Subir">${ic('up')}</button>
@@ -136,7 +136,7 @@ function editItem(r, i, save) {
       <div class="chips wrap">${RESTS.map(s => `<button class="chip ${rest === s ? 'on' : ''}" data-act="rest" data-s="${s}">${s < 60 ? s + 's' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')}</button>`).join('')}</div>
       <input class="input mt-s" data-in="rest-in" inputmode="numeric" value="${rest}" placeholder="Segundos">` : ''}
     ${t === 't' ? `<label class="lbl">Duración (${esc(ex.unit || 'min')})</label>
-      <input class="input" data-in="dur" inputmode="numeric" value="${it.dur ?? ''}" placeholder="10">` : ''}
+      <input class="input" data-in="dur" inputmode="numeric" value="${esc(it.dur ?? '')}" placeholder="10">` : ''}
     <label class="lbl">Nota</label>
     <input class="input" data-in="note" value="${esc(it.note || '')}" placeholder="Ej: asiento en posición 4">
     <button class="btn btn-ghost btn-block mt" data-act="swap">${ic('swap')} Cambiar ejercicio</button>
