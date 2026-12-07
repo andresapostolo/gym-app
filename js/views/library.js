@@ -5,6 +5,7 @@ import { getEx, searchEx, exRow, anim, thumb, GROUPS, TYPES, groupName, isBase, 
 import { nav, rerender } from '../router.js';
 import { ic, esc, fmtKg, fmtDate, norm, openSheet, confirmDialog, toast, lineChart, resizeImage } from '../ui.js';
 import { groupChips } from './picker.js';
+import { identifyMachine } from '../ai.js';
 
 let q = '', g = 'todos';
 
@@ -17,6 +18,8 @@ export function renderList() {
     title: 'Ejercicios',
     actions: `<button class="icon-btn" data-act="create" aria-label="Crear ejercicio">${ic('plus')}</button>`,
     html: `
+      <label class="btn btn-ghost btn-block ai-cam">${ic('camera')} ¿Qué máquina es? Sacale una foto
+        <input type="file" accept="image/*" capture="environment" data-ch="photo" hidden></label>
       <div class="search-box">${ic('search')}<input type="search" class="input" data-in="q" value="${esc(q)}" placeholder="Buscar ejercicio o músculo" autocomplete="off"></div>
       <div class="lib-chips">${groupChips(g)}</div>
       <div class="card list lib-list">${list()}</div>
@@ -31,6 +34,7 @@ export function renderList() {
         document.querySelector('.lib-list').innerHTML = list();
       },
       open: el => nav('#/ejercicio/' + encodeURIComponent(el.dataset.id)),
+      photo: el => { const f = el.files && el.files[0]; el.value = ''; if (f) identifyMachine(f); },
       create: () => openExerciseForm(null, ex => nav('#/ejercicio/' + encodeURIComponent(ex.id))),
       full: () => openFullLibrary()
     }

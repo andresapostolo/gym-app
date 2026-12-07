@@ -3,6 +3,7 @@ import * as store from '../store.js';
 import { rerender } from '../router.js';
 import { ic, esc, ago, toast, confirmDialog, fmtKg } from '../ui.js';
 import { plateCalc, oneRmCalc } from './tools.js';
+import { aiConfig, setAiConfig, aiStatus } from '../ai.js';
 
 const STATUS = { ok: 'Sincronizado', syncing: 'Sincronizando…', offline: 'Sin conexión: se sube cuando vuelva la señal', error: 'Error al sincronizar', local: 'Modo local' };
 
@@ -10,6 +11,7 @@ export function render() {
   const S = store.settings();
   const c = store.cloud;
   const pending = store.pendingCount();
+  const AI = aiConfig();
 
   let account;
   if (!c.enabled) {
@@ -48,6 +50,16 @@ export function render() {
         ${sw('vibrate', 'Vibración al terminar el descanso', 'Funciona en Android')}
       </div>
 
+      <div class="card"><div class="card-title"><h3>${ic('spark')} Inteligencia artificial</h3></div>
+        <p class="muted small">Usa tu cuenta de Claude a través de tu servidor. El código queda guardado solo en este celular.</p>
+        <label class="lbl">Código de acceso</label>
+        <input class="input" type="password" data-in="ai-code" value="${esc(AI.code)}" placeholder="Pegá tu código" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label class="lbl">Servidor</label>
+        <input class="input" type="url" data-in="ai-url" value="${esc(AI.url)}" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="btn btn-ghost btn-block mt-s" data-act="ai-test">${ic('sync')} Probar conexión</button>
+        <p class="small ai-test-out"></p>
+      </div>
+
       <div class="card"><div class="card-title"><h3>${ic('calc')} Herramientas</h3></div>
         <button class="set-line" data-act="plates"><div class="lr-main"><b>Calculadora de discos</b><small>Qué discos poner de cada lado de la barra</small></div>${ic('right', 'chev')}</button>
         <button class="set-line" data-act="rm"><div class="lr-main"><b>Calculadora de 1RM</b><small>Tu máximo estimado y tabla de porcentajes</small></div>${ic('right', 'chev')}</button>
@@ -78,6 +90,16 @@ export function render() {
       },
       toggle: el => { store.setSettings({ [el.dataset.k]: !S[el.dataset.k] }); rerender(); },
       set: el => { store.setSettings({ [el.dataset.k]: +el.dataset.v }); rerender(); },
+      'ai-code': el => setAiConfig({ code: el.value.trim() }),
+      'ai-url': el => setAiConfig({ url: el.value.trim() || 'https://migym.apostolo.sbs' }),
+      'ai-test': async () => {
+        const o = document.querySelector('.ai-test-out');
+        o.className = 'small ai-test-out muted'; o.textContent = 'Probando…';
+        try {
+          const r = await aiStatus();
+          o.className = 'small ai-test-out ok'; o.textContent = `✅ Conectado. Consultas hoy: ${r.used} de ${r.limit}.`;
+        } catch (e) { o.className = 'small ai-test-out err'; o.textContent = '❌ ' + e.message; }
+      },
       plates: () => plateCalc(),
       rm: () => oneRmCalc(),
       export: async () => {

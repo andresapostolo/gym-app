@@ -1,0 +1,24 @@
+# Servidor de IA de Mi Gym
+
+Servicio chiquito que recibe las preguntas de la app y se las pasa a **Claude Code**, que usa tu cuenta de Claude.
+Claude corre **sin herramientas**: no puede ejecutar comandos ni leer archivos del servidor, solo responde texto.
+
+Se despliega en Easypanel como una app nueva (build desde este repo, carpeta `/server`, con el `Dockerfile`).
+
+## Variables de entorno
+
+| Variable | Qué es |
+|---|---|
+| `CLAUDE_CODE_OAUTH_TOKEN` | Token de tu cuenta de Claude. Se saca en tu PC con `claude setup-token`. **Nunca lo subas al repo.** |
+| `GYM_ACCESS_CODE` | Código de acceso personal (mínimo 16 caracteres). Es el mismo que cargás en la app → Ajustes → Inteligencia artificial. |
+| `DAILY_LIMIT` | Tope de consultas por día (por defecto 40). |
+| `CLAUDE_MODEL` | `sonnet` (por defecto), `opus` o `haiku`. |
+| `ALLOWED_ORIGINS` | Desde qué webs se acepta (por defecto `https://andresapostolo.github.io`). |
+
+Puerto interno: **8787**. Montar un volumen en `/data` para que el contador diario sobreviva a los reinicios (opcional).
+
+## Endpoints
+
+- `GET /health` → `{ ok: true }`
+- `GET /status` (con `Authorization: Bearer <código>`) → consultas usadas hoy
+- `POST /ask` (con código) → `{ prompt, image?, schema? }` → `{ text, data?, used, limit }`

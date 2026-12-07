@@ -4,6 +4,7 @@ import * as stats from '../stats.js';
 import { getEx, GROUPS } from '../catalog.js';
 import { rerender } from '../router.js';
 import { ic, esc, fmtKg, fmtDate, lineChart, parseNum, toast, confirmDialog } from '../ui.js';
+import { analyzeTraining } from '../ai.js';
 
 let sel = null, metric = 'best';
 
@@ -55,6 +56,19 @@ export function render() {
   return {
     title: 'Progreso',
     html: `
+      <div class="card ai-card"><div class="card-title"><h3>${ic('spark')} Coach IA</h3></div>
+        <button class="btn btn-primary btn-block" data-act="ai-week">${ic('spark')} Analizá cómo vengo</button>
+        <div class="chips wrap mt-s">
+          <button class="chip" data-act="ai-q" data-q="¿En qué ejercicios estoy estancado y qué cambio para destrabarlos?">¿Dónde estoy estancado?</button>
+          <button class="chip" data-act="ai-q" data-q="¿Está equilibrada mi rutina? ¿Le falta o le sobra trabajo a algún músculo? Proponé cambios concretos.">¿Mi rutina está equilibrada?</button>
+          <button class="chip" data-act="ai-q" data-q="Armame los pesos y repeticiones para cada ejercicio de mi próximo entrenamiento, según cómo vengo.">Pesos para el próximo día</button>
+        </div>
+        <div class="inline-form mt-s">
+          <input class="input" id="ai-free" placeholder="O preguntale lo que quieras…" data-enter="ai-free" maxlength="500">
+          <button class="btn btn-ghost" data-act="ai-free">${ic('right')}</button>
+        </div>
+      </div>
+
       <div class="card"><div class="card-title"><h3>${ic('chart')} Ejercicios</h3></div>${chartHtml}</div>
 
       <div class="card">
@@ -79,6 +93,15 @@ export function render() {
       </div>
     `,
     handlers: {
+      'ai-week': () => analyzeTraining(),
+      'ai-q': el => analyzeTraining(el.dataset.q),
+      'ai-free': () => {
+        const inp = document.getElementById('ai-free');
+        const q = inp.value.trim();
+        if (!q) { inp.focus(); return; }
+        inp.value = '';
+        analyzeTraining(q);
+      },
       ex: el => { sel = el.value; rerender(); },
       metric: el => { metric = el.dataset.k; rerender(); },
       'add-body': () => {

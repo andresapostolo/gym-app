@@ -7,6 +7,7 @@ import { nav, rerender } from '../router.js';
 import { ic, esc, fmtKg, fmtDate, parseNum, openSheet, confirmDialog, toast, vibrate } from '../ui.js';
 import { openPicker } from './picker.js';
 import { plateCalc, warmupSheet } from './tools.js';
+import { adviseExercise } from '../ai.js';
 
 const $v = () => document.getElementById('view');
 
@@ -272,6 +273,7 @@ export function render() {
       const sh = openSheet({
         title: e.name,
         html: `<div class="menu">
+          ${e.type === 'w' || e.type === 'r' ? `<button data-act="m-ai">${ic('spark')} ¿Qué peso pongo hoy? (IA)</button>` : ''}
           <button data-act="m-info">${ic('info')} Cómo se hace</button>
           ${e.type === 'w' ? `<button data-act="m-warm">${ic('flame')} Series de calentamiento</button>
           <button data-act="m-plates">${ic('calc')} Calculadora de discos</button>` : ''}
@@ -281,6 +283,7 @@ export function render() {
           <button class="danger" data-act="m-del">${ic('trash')} Quitar de este entrenamiento</button>
         </div>`,
         handlers: {
+          'm-ai': () => { sh.close(); adviseExercise(e.exId, e.target, e.sets); },
           'm-info': () => { sh.close(); showInfo(getEx(e.exId)); },
           'm-warm': () => { sh.close(); warmupSheet(workW); },
           'm-plates': () => { sh.close(); plateCalc(workW); },
