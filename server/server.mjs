@@ -63,10 +63,11 @@ setInterval(() => pruneFails(Date.now()), 60000).unref();
 
 function authorized(req, ip) {
   const now = Date.now();
-  // Durante un bloqueo se responde igual a todos (también al código correcto), para no revelar
-  // si un intento acertó. Costo aceptado: ante un ataque masivo la IA queda pausada hasta 15 min.
+  // Las conexiones que ya fallaron quedan bloqueadas sin mirar el código (así un bloqueo no revela aciertos).
+  // El bloqueo global solo afecta a conexiones con fallos previos: tu celular, que nunca falló, sigue entrando.
+  // (El puerto 8787 no está expuesto a internet: todo entra por Traefik, que agrega X-Forwarded-For.)
   const f = fails.get(ip);
-  if (globalUntil > now || (f && f.until > now)) return 'blocked';
+  if (f && (f.until > now || globalUntil > now)) return 'blocked';
   const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
   if (m && timingSafeEqual(h(m[1].trim()), CODE_H)) { fails.delete(ip); return 'ok'; }
   const cur = f && now - f.since < WINDOW ? f : { n: 0, since: now, until: 0 };
