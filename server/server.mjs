@@ -18,8 +18,10 @@ const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://andresapostolo.github.i
 const TIMEOUT_MS = 180000;
 const MAX_BODY = 4 * 1024 * 1024;
 
-if (CODE.length < 16) {
-  console.error('Falta GYM_ACCESS_CODE (mínimo 16 caracteres). No arranco.');
+// El código tiene que ser largo y variado (no "1234..." ni una palabra repetida).
+const distinct = new Set(CODE).size;
+if (CODE.length < 20 || distinct < 10 || !/[a-z]/i.test(CODE) || !/\d/.test(CODE)) {
+  console.error('GYM_ACCESS_CODE es muy débil: usá al menos 20 caracteres al azar, con letras y números. No arranco.');
   process.exit(1);
 }
 if (!process.env.CLAUDE_CODE_OAUTH_TOKEN && !process.env.ANTHROPIC_API_KEY) {
@@ -61,12 +63,12 @@ setInterval(() => pruneFails(Date.now()), 60000).unref();
 
 function authorized(req, ip) {
   const now = Date.now();
-  // El código correcto siempre entra, así un ataque no te deja afuera a vos.
-  // (El código es largo y al azar: adivinarlo durante un bloqueo es imposible en la práctica.)
-  const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
-  if (m && timingSafeEqual(h(m[1].trim()), CODE_H)) { fails.delete(ip); return 'ok'; }
+  // Durante un bloqueo se responde igual a todos (también al código correcto), para no revelar
+  // si un intento acertó. Costo aceptado: ante un ataque masivo la IA queda pausada hasta 15 min.
   const f = fails.get(ip);
   if (globalUntil > now || (f && f.until > now)) return 'blocked';
+  const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
+  if (m && timingSafeEqual(h(m[1].trim()), CODE_H)) { fails.delete(ip); return 'ok'; }
   const cur = f && now - f.since < WINDOW ? f : { n: 0, since: now, until: 0 };
   cur.n++;
   if (cur.n >= 8) cur.until = now + WINDOW;
