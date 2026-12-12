@@ -101,7 +101,8 @@ export function renderDetail(id, flag) {
     } else if (e.type === 't') body = `<button class="sv-row" data-act="edit-dur" data-i="${i}"><span><b>${fmtKg(e.dur)}</b> ${esc(e.unit || 'min')}</span></button>`;
     else body = `<button class="sv-row" data-act="edit-dur" data-i="${i}"><span class="muted">Hecho ✓</span></button>`;
     return `<div class="card">
-      <div class="ex-head">${thumb(ex, 'thumb sm')}<a class="ex-title" href="#/ejercicio/${encodeURIComponent(e.exId)}"><h3>${esc(e.name)}</h3></a></div>
+      <div class="ex-head">${thumb(ex, 'thumb sm')}<a class="ex-title" href="#/ejercicio/${encodeURIComponent(e.exId)}"><h3>${esc(e.name)}</h3></a>
+        <button class="icon-btn" data-act="swap" data-i="${i}" aria-label="Cambiar por otro ejercicio">${ic('swap')}</button></div>
       ${(e.type === 'w' || e.type === 'r') && wantsMachine(e.exId, e.machine) ? `<button class="mach ${e.machine ? 'set' : ''}" data-act="mach" data-i="${i}">📍 ${esc(e.machine || '¿En qué máquina fue?')}</button>` : ''}
       ${body}${e.note ? `<p class="note">📝 ${esc(e.note)}</p>` : ''}
     </div>`;
@@ -157,6 +158,26 @@ export function renderDetail(id, flag) {
           if (m) e.machine = m; else delete e.machine;
           store.put('session', s); rerender();
         });
+      },
+      // Me equivoqué de ejercicio al anotar: se cambia por otro y se conservan las series.
+      swap: el => {
+        const i = +el.dataset.i;
+        const e = s.entries[i];
+        openPicker(exId => {
+          if (exId === e.exId) return;
+          const ex = getEx(exId);
+          const t = ex.type || 'w';
+          const old = e.name;
+          const hasSets = t === 'w' || t === 'r';
+          const ne = { exId, name: ex.name, type: t, note: e.note || '' };
+          if (hasSets) {
+            const src = e.sets && e.sets.length ? e.sets : [{ w: 0, r: 0 }];
+            ne.sets = src.map(st => (t === 'w' ? { w: st.w ?? 0, r: st.r ?? 0 } : { r: st.r ?? 0 }));
+          } else if (t === 't') { ne.dur = e.type === 't' ? e.dur : 0; ne.unit = ex.unit || 'min'; }
+          s.entries[i] = ne; // la máquina no se copia: era del otro ejercicio
+          store.put('session', s); rerender();
+          toast(`${old} → ${ex.name} ✅`, 3000);
+        }, { title: 'Cambiar por…' });
       },
       'add-set': el => {
         const e = s.entries[+el.dataset.i];
