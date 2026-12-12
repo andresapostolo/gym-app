@@ -4,6 +4,21 @@ import * as stats from '../stats.js';
 import { getEx, thumb } from '../catalog.js';
 import { nav, rerender } from '../router.js';
 import { ic, esc, fmtKg, fmtDate, fmtDur, MONTHS, DAYS_LETTER, WEEK_ORDER, openSheet, confirmDialog, toast, parseNum } from '../ui.js';
+import { openPicker } from './picker.js';
+
+// Dónde va un ejercicio agregado después: respeta el orden de la rutina si se puede.
+function insertIndex(s, exId) {
+  const r = s.routineId ? store.get(s.routineId) : null;
+  const order = r ? (r.items || []).map(it => it.exId) : [];
+  const k = order.indexOf(exId);
+  if (k < 0) return s.entries.length;
+  const i = s.entries.findIndex(e => order.indexOf(e.exId) > k);
+  return i < 0 ? s.entries.length : i;
+}
+function routineItem(s, exId) {
+  const r = s.routineId ? store.get(s.routineId) : null;
+  return r ? (r.items || []).find(it => it.exId === exId) : null;
+}
 
 let ym = null; // { y, m }
 
@@ -80,9 +95,10 @@ export function renderDetail(id, flag) {
         <span class="set-n">${j + 1}</span>
         <span>${e.type === 'w' ? `<b>${fmtKg(st.w)}</b> kg × <b>${esc(st.r)}</b>` : `<b>${esc(st.r)}</b> reps`}</span>
         ${st === best && prIds.has(e.exId) ? `<span class="pr">${ic('trophy')} PR</span>` : ''}
-      </button>`).join('')}</div>`;
-    } else if (e.type === 't') body = `<p class="muted">${fmtKg(e.dur)} ${esc(e.unit || 'min')}</p>`;
-    else body = '<p class="muted">Hecho ✓</p>';
+      </button>`).join('')}</div>
+      <button class="btn btn-text btn-block" data-act="add-set" data-i="${i}">${ic('plus')} Agregar serie</button>`;
+    } else if (e.type === 't') body = `<button class="sv-row" data-act="edit-dur" data-i="${i}"><span><b>${fmtKg(e.dur)}</b> ${esc(e.unit || 'min')}</span></button>`;
+    else body = `<button class="sv-row" data-act="edit-dur" data-i="${i}"><span class="muted">Hecho ✓</span></button>`;
     return `<div class="card">
       <div class="ex-head">${thumb(ex, 'thumb sm')}<a class="ex-title" href="#/ejercicio/${encodeURIComponent(e.exId)}"><h3>${esc(e.name)}</h3></a></div>
       ${body}${e.note ? `<p class="note">📝 ${esc(e.note)}</p>` : ''}
@@ -104,6 +120,7 @@ export function renderDetail(id, flag) {
       ${prs.length ? `<div class="card prs"><h3>${ic('trophy')} Récords nuevos</h3>${prs.map(p => `<div class="pr-row"><b>${esc(p.name)}</b><span>${esc(p.text)}</span></div>`).join('')}</div>` : ''}
       ${entries || '<div class="empty">Sin ejercicios registrados.</div>'}
       ${s.notes ? `<div class="card"><h3>Notas</h3><p>${esc(s.notes)}</p></div>` : ''}
+      <button class="btn btn-ghost btn-block" data-act="add-ex">${ic('plus')} Agregar ejercicio que me olvidé</button>
       <p class="muted small center">Tocá una serie para corregirla.</p>
       <button class="btn btn-text danger btn-block" data-act="del">${ic('trash')} Eliminar entrenamiento</button>
     `,
@@ -132,6 +149,55 @@ export function renderDetail(id, flag) {
           }
         });
       },
+      'add-set': el => {
+        const e = s.entries[+el.dataset.i];
+        const last = e.sets[e.sets.length - 1] || {};
+        e.sets.push(e.type === 'w' ? { w: last.w ?? 0, r: last.r ?? 0 } : { r: last.r ?? 0 });
+        store.put('session', s); rerender();
+        toast('Serie agregada: tocala para corregirla');
+      },
+      'edit-dur': el => {
+        const i = +el.dataset.i;
+        const e = s.entries[i];
+        const sh = openSheet({
+          title: e.name,
+          html: `${e.type === 't' ? `<label class="lbl">Duración (${esc(e.unit || 'min')})</label>
+            <input class="input big-in" id="ed-d" inputmode="decimal" value="${fmtKg(e.dur)}">` : '<p class="muted">Marcado como hecho.</p>'}
+            <div class="btn-row"><button class="btn btn-ghost danger" data-act="rm">${ic('trash')} Quitar</button>
+            ${e.type === 't' ? `<button class="btn btn-primary" data-act="ok">Guardar</button>` : ''}</div>`,
+          handlers: {
+            ok: () => { e.dur = parseNum(sh.el.querySelector('#ed-d').value) ?? e.dur; store.put('session', s); sh.close(); rerender(); toast('Guardado'); },
+            rm: () => { s.entries.splice(i, 1); store.put('session', s); sh.close(); rerender(); }
+          }
+        });
+      },
+      'add-ex': () => openPicker(exId => {
+        const ex = getEx(exId);
+        const t = ex.type || 'w';
+        const it = routineItem(s, exId);
+        const sh = openSheet({
+          title: ex.name,
+          html: (t === 't' ? `<label class="lbl">¿Cuánto hiciste? (${esc(ex.unit || 'min')})</label>
+              <input class="input big-in" id="ae-d" inputmode="decimal" value="${esc(it?.dur ?? (ex.unit === 'seg' ? 60 : 10))}">`
+            : t === 'w' || t === 'r' ? `<p class="muted small">Cargá la primera serie. Después podés sumar más con "Agregar serie".</p>
+              <div class="grid2">${t === 'w' ? `<div><label class="lbl">Peso (kg)</label><input class="input big-in" id="ae-w" inputmode="decimal" placeholder="0"></div>` : ''}
+              <div><label class="lbl">Reps</label><input class="input big-in" id="ae-r" inputmode="numeric" placeholder="0"></div></div>`
+            : '<p class="muted">Se agrega como hecho.</p>'
+          ) + `<button class="btn btn-primary btn-block mt" data-act="ok">Agregar</button>`,
+          handlers: {
+            ok: () => {
+              const entry = { exId, name: ex.name, type: t, note: '' };
+              if (t === 't') { entry.dur = parseNum(sh.el.querySelector('#ae-d').value) || 0; entry.unit = ex.unit || 'min'; }
+              else if (t === 'w' || t === 'r') {
+                const r = parseNum(sh.el.querySelector('#ae-r').value) || 0;
+                entry.sets = [t === 'w' ? { w: parseNum(sh.el.querySelector('#ae-w').value) || 0, r } : { r }];
+              }
+              s.entries.splice(insertIndex(s, exId), 0, entry);
+              store.put('session', s); sh.close(); rerender(); toast(`${ex.name} agregado ✅`);
+            }
+          }
+        });
+      }, { title: 'Agregar al entrenamiento' }),
       del: async () => {
         if (await confirmDialog('Se borra este entrenamiento del historial. No se puede deshacer.', { ok: 'Eliminar', danger: true })) {
           store.remove(s.id); nav('#/historial');
