@@ -17,7 +17,9 @@ export function makeEntry(item) {
   const e = {
     uid: store.uid(), exId: item.exId, name: ex.name, type,
     target: { sets: item.sets, reps: item.reps, rest: item.rest, dur: item.dur, unit: ex.unit || 'min' },
-    note: item.note || '', sets: [], dur: null, done: false
+    note: item.note || '', sets: [], dur: null, done: false,
+    // Arranca con la máquina que usaste la última vez (se cambia desde la tarjeta).
+    machine: stats.machineOf(stats.lastEntry(item.exId)?.entry)
   };
   if (type === 'w' || type === 'r') e.sets = Array.from({ length: n }, () => ({ w: null, r: null, done: false }));
   return e;
@@ -46,6 +48,7 @@ export function finishWorkout() {
   const end = Date.now();
   const entries = active.entries.map(e => {
     const base = { exId: e.exId, name: e.name, type: e.type, note: e.note || '' };
+    if (stats.machineOf(e)) base.machine = stats.machineOf(e);
     if (e.type === 'w' || e.type === 'r') {
       const sets = e.sets.filter(s => s.done).map(s => (e.type === 'w' ? { w: s.w ?? 0, r: s.r ?? 0 } : { r: s.r ?? 0 }));
       return sets.length ? { ...base, sets } : null;

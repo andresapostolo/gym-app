@@ -91,15 +91,18 @@ function bodyContext() {
   return `Peso corporal actual: ${fmtKg(last.kg)} kg (${fmtDate(last.ts)})` + (b.length > 1 ? `, primer registro ${fmtKg(b[0].kg)} kg (${fmtDate(b[0].ts)}).` : '.');
 }
 
-export function exerciseContext(exId, target) {
+export function exerciseContext(exId, target, machine) {
   const ex = getEx(exId);
   const h = stats.history(exId).slice(-8);
-  const b = stats.bests(exId);
+  const b = stats.bests(exId, Infinity, machine);
+  const many = stats.machinesFor(exId).length > 0;
   return `Ejercicio: ${ex.name} (${groupName(ex.group)}${ex.equip ? ', ' + ex.equip : ''}).\n` +
+    (many ? `OJO: en mi gimnasio hay varias máquinas/poleas para este ejercicio y NO pesan igual (el mismo número marcado pesa distinto). ` +
+      `Compará solo con la misma máquina. Hoy uso: ${machine ? '"' + machine + '"' : 'sin especificar'}. El récord de abajo es de esa máquina.\n` : '') +
     (target ? `Objetivo de la rutina: ${target.sets} series × ${target.reps} reps, descanso ${target.rest || '?'}s.\n` : '') +
     (b.maxW ? `Récord de peso: ${fmtKg(b.maxW)} kg. 1RM estimado: ${fmtKg(Math.round(b.best * 2) / 2)} kg.\n` : '') +
     `Últimas veces (de la más vieja a la más nueva):\n` +
-    (h.length ? h.map(x => `- ${fmtDate(x.x)}: ${setsStr(x.e)}${x.e.note ? ` (nota: ${x.e.note})` : ''}`).join('\n') : '- todavía nunca lo hizo') +
+    (h.length ? h.map(x => `- ${fmtDate(x.x)}${many ? ` [máquina: ${x.m || 'sin especificar'}]` : ''}: ${setsStr(x.e)}${x.e.note ? ` (nota: ${x.e.note})` : ''}`).join('\n') : '- todavía nunca lo hizo') +
     `\nIncremento mínimo de peso que usa: ${fmtKg(store.settings().inc)} kg.`;
 }
 
@@ -181,11 +184,11 @@ Cerrá con 3 consejos concretos para la semana que viene (con kilos cuando apliq
   aiSheet('Coach IA', prompt);
 }
 
-export function adviseExercise(exId, target, setsToday) {
+export function adviseExercise(exId, target, setsToday, machine) {
   const today = setsToday && setsToday.some(s => s.w != null || s.r != null)
     ? `\nLo que llevo cargado hoy: ${setsToday.map((s, j) => `serie ${j + 1}: ${s.w != null ? fmtKg(s.w) + 'kg' : '?'}×${s.r ?? '?'}${s.done ? ' (hecha)' : ''}`).join(', ')}.`
     : '';
-  const prompt = `${exerciseContext(exId, target)}${today}
+  const prompt = `${exerciseContext(exId, target, machine)}${today}
 
 Estoy por hacer este ejercicio hoy. Decime qué peso y repeticiones hago en cada serie y por qué (en 2 o 3 líneas).
 Si la última vez cumplí todas las reps, proponé subir de a poco; si no las cumplí, mantener o ajustar.`;

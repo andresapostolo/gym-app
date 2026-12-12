@@ -41,11 +41,20 @@ export function renderList() {
   };
 }
 
+let machSel = { id: null, m: undefined }; // filtro de máquina en la ficha
+
 export function renderDetail(id) {
   const ex = getEx(id);
   if (ex.missing) return { title: 'Ejercicio', back: '#/ejercicios', html: '<div class="empty">Este ejercicio no existe.</div>' };
-  const h = stats.history(id);
-  const b = stats.bests(id);
+  const machines = stats.machinesFor(id);
+  if (machSel.id !== id) machSel = { id, m: machines.length ? machines[0] : undefined };
+  if (machSel.m !== undefined && machSel.m !== '' && !machines.includes(machSel.m)) machSel.m = undefined;
+  const m = machSel.m;
+  const h = stats.history(id, m);
+  const b = stats.bests(id, Infinity, m);
+  const machChips = machines.length ? `<p class="muted small">Cada máquina pesa distinto: los récords y el gráfico son de la que elijas.</p>
+    <div class="chips wrap">${[...machines, ''].map(x => `<button class="chip ${m === x ? 'on' : ''}" data-act="mfilter" data-m="${esc(x)}">${esc(x || 'Sin especificar')}</button>`).join('')}
+    <button class="chip ${m === undefined ? 'on' : ''}" data-act="mfilter" data-all="1">Todas juntas</button></div>` : '';
   const t = ex.type || 'w';
   let chart = '', recs = '';
   if (t === 'w') {
@@ -65,7 +74,7 @@ export function renderDetail(id) {
     else if (t === 'r') txt = (x.e.sets || []).map(s => s.r).join(' · ') + ' reps';
     else if (t === 't') txt = `${fmtKg(x.e.dur)} ${esc(x.e.unit || ex.unit || 'min')}`;
     else txt = 'Hecho ✓';
-    return `<a class="hist-row" href="#/sesion/${esc(x.s.id)}"><span>${fmtDate(x.x)}</span><b>${esc(txt)}</b></a>`;
+    return `<a class="hist-row" href="#/sesion/${esc(x.s.id)}"><span>${fmtDate(x.x)}${machines.length && m === undefined ? `<small class="m-tag">${esc(x.m || 'sin máquina')}</small>` : ''}</span><b>${esc(txt)}</b></a>`;
   }).join('');
 
   return {
@@ -84,6 +93,7 @@ export function renderDetail(id) {
       ${ex.tips ? `<div class="card"><h3>Cómo hacerlo</h3><p>${esc(ex.tips)}</p></div>` : ''}
       ${t !== 'c' ? `<div class="card">
         <div class="card-title"><h3>Tus récords</h3><span class="muted small">${b.count} ${b.count === 1 ? 'vez' : 'veces'}</span></div>
+        ${machChips}
         <div class="stats">${recs}</div>
         ${h.length ? `<div class="chart-wrap"><small class="muted">${t === 'w' ? '1RM estimado' : t === 'r' ? 'Máximo de reps' : 'Duración'} en el tiempo</small>${chart}</div>` : '<p class="muted small">Cuando lo hagas en un entrenamiento vas a ver acá tu progreso.</p>'}
       </div>` : ''}
@@ -95,6 +105,7 @@ export function renderDetail(id) {
       ${!isBase(id) ? `<button class="btn btn-text danger btn-block" data-act="del">${ic('trash')} Eliminar ejercicio</button>` : ''}
     `,
     handlers: {
+      mfilter: el => { machSel.m = el.dataset.all ? undefined : el.dataset.m; rerender(); },
       edit: () => openExerciseForm(id, () => rerender()),
       photo: async el => {
         const f = el.files && el.files[0];

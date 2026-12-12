@@ -453,3 +453,11 @@ body.no-tabs #rest-bar { bottom: calc(var(--sab) + 10px); }
 .dots i:nth-child(2) { animation-delay: .15s; }
 .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes dot { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } }
+
+/* Máquina / polea en la que se hizo un ejercicio */
+.mach { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 8px; padding: 6px 12px; border-radius: 999px;
+  border: 1px dashed var(--border); background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.mach.set { border-style: solid; color: var(--text); background: var(--card2, rgba(255,255,255,.04)); }
+.m-tag { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+.hist-row.other-m { opacity: .45; }
+.mrow.on b { color: var(--accent); }

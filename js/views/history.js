@@ -5,6 +5,7 @@ import { getEx, thumb } from '../catalog.js';
 import { nav, rerender } from '../router.js';
 import { ic, esc, fmtKg, fmtDate, fmtDur, MONTHS, DAYS_LETTER, WEEK_ORDER, openSheet, confirmDialog, toast, parseNum } from '../ui.js';
 import { openPicker } from './picker.js';
+import { wantsMachine, machineSheet } from './machine.js';
 
 // Dónde va un ejercicio agregado después: respeta el orden de la rutina si se puede.
 function insertIndex(s, exId) {
@@ -101,6 +102,7 @@ export function renderDetail(id, flag) {
     else body = `<button class="sv-row" data-act="edit-dur" data-i="${i}"><span class="muted">Hecho ✓</span></button>`;
     return `<div class="card">
       <div class="ex-head">${thumb(ex, 'thumb sm')}<a class="ex-title" href="#/ejercicio/${encodeURIComponent(e.exId)}"><h3>${esc(e.name)}</h3></a></div>
+      ${(e.type === 'w' || e.type === 'r') && wantsMachine(e.exId, e.machine) ? `<button class="mach ${e.machine ? 'set' : ''}" data-act="mach" data-i="${i}">📍 ${esc(e.machine || '¿En qué máquina fue?')}</button>` : ''}
       ${body}${e.note ? `<p class="note">📝 ${esc(e.note)}</p>` : ''}
     </div>`;
   }).join('');
@@ -147,6 +149,13 @@ export function renderDetail(id, flag) {
               store.put('session', s); sh.close(); rerender();
             }
           }
+        });
+      },
+      mach: el => {
+        const e = s.entries[+el.dataset.i];
+        machineSheet(e.exId, e.machine, m => {
+          if (m) e.machine = m; else delete e.machine;
+          store.put('session', s); rerender();
         });
       },
       'add-set': el => {

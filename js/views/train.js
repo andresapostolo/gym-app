@@ -8,6 +8,7 @@ import { ic, esc, fmtKg, fmtDate, parseNum, openSheet, confirmDialog, toast, vib
 import { openPicker } from './picker.js';
 import { plateCalc, warmupSheet } from './tools.js';
 import { adviseExercise } from '../ai.js';
+import { wantsMachine, machineSheet } from './machine.js';
 
 const $v = () => document.getElementById('view');
 
@@ -39,13 +40,14 @@ const setsTxt = (type, sets) => type === 'w'
   ? (sets || []).map(s => `${fmtKg(s.w)}×${s.r}`).join(' · ')
   : (sets || []).map(s => s.r).join(' · ') + ' reps';
 
-function showHistory(exId, before) {
+function showHistory(exId, before, machine) {
   const ex = getEx(exId);
+  const many = stats.machinesFor(exId).length > 0;
   const h = stats.history(exId).filter(x => x.x < before).reverse().slice(0, 8);
   openSheet({
     title: ex.name,
-    html: h.length ? `<p class="muted small">Tus últimas veces (la más reciente arriba):</p>
-      ${h.map(x => `<div class="hist-row"><span>${fmtDate(x.x)}</span><b>${esc(x.e.sets ? setsTxt(x.e.type, x.e.sets) : `${fmtKg(x.e.dur)} ${x.e.unit || 'min'}`)}</b></div>`).join('')}
+    html: h.length ? `<p class="muted small">Tus últimas veces (la más reciente arriba)${many ? '. Las de otra máquina se ven en gris' : ''}:</p>
+      ${h.map(x => `<div class="hist-row ${many && x.m !== machine ? 'other-m' : ''}"><span>${fmtDate(x.x)}${many ? `<small class="m-tag">${esc(x.m || 'sin máquina')}</small>` : ''}</span><b>${esc(x.e.sets ? setsTxt(x.e.type, x.e.sets) : `${fmtKg(x.e.dur)} ${x.e.unit || 'min'}`)}</b></div>`).join('')}
       <a class="btn btn-ghost btn-block mt" href="#/ejercicio/${encodeURIComponent(exId)}">Ver gráfico y récords</a>`
       : '<p class="muted">Todavía no hiciste este ejercicio.</p>'
   });
@@ -69,7 +71,7 @@ function targetText(e) {
 
 function entryCard(e, i, a) {
   const ex = getEx(e.exId);
-  const last = stats.lastEntry(e.exId, a.start);
+  const last = stats.lastEntry(e.exId, a.start, stats.machineOf(e));
   const done = isDone(e);
   let lastLine = '';
   if (last) {
@@ -77,8 +79,12 @@ function entryCard(e, i, a) {
     let txt = '';
     if (e.type === 'w' || e.type === 'r') txt = setsTxt(e.type, le.sets);
     else if (e.type === 't') txt = `${fmtKg(le.dur)} ${le.unit || 'min'}`;
-    if (txt) lastLine = `<button class="last" data-act="hist" data-i="${i}"><span>Última vez · ${fmtDate(last.session.start)}</span><b>${esc(txt)}</b>${ic('right', 'chev')}</button>`;
+    if (txt) lastLine = `<button class="last" data-act="hist" data-i="${i}"><span>Última vez${stats.machineOf(e) ? ' en esta máquina' : ''} · ${fmtDate(last.session.start)}</span><b>${esc(txt)}</b>${ic('right', 'chev')}</button>`;
+  } else if (stats.lastEntry(e.exId, a.start)) {
+    lastLine = `<button class="last" data-act="hist" data-i="${i}"><span>Primera vez en esta máquina: no se compara con las otras</span>${ic('right', 'chev')}</button>`;
   }
+  const machChip = (e.type === 'w' || e.type === 'r') && wantsMachine(e.exId, e.machine)
+    ? `<button class="mach ${e.machine ? 'set' : ''}" data-act="mach" data-i="${i}">📍 ${esc(e.machine || '¿En qué máquina?')}</button>` : '';
   const inc = e.type === 'w' ? stats.suggestion(e.target, last) : null;
   let sugChip = '';
   if (inc && !done) {
@@ -120,7 +126,7 @@ function entryCard(e, i, a) {
       <div class="ex-title"><h3>${esc(e.name)}</h3><div class="muted small">${esc(targetText(e))}</div></div>
       <button class="icon-btn" data-act="menu" data-i="${i}" aria-label="Opciones">${ic('more')}</button>
     </div>
-    ${lastLine}${sugChip}${body}
+    ${machChip}${lastLine}${sugChip}${body}
     <input class="note-in" data-in="note" data-i="${i}" value="${esc(e.note)}" placeholder="Nota (ej: agarre más abierto)">
   </section>`;
 }
@@ -152,7 +158,7 @@ function refreshCard(a, i) {
 function refreshPlaceholders(a, i) {
   const e = a.entries[i];
   if (!e.sets.length) return;
-  const last = stats.lastEntry(e.exId, a.start);
+  const last = stats.lastEntry(e.exId, a.start, stats.machineOf(e));
   const card = $v().querySelector(`.ex-card[data-i="${i}"]`);
   if (!card) return;
   e.sets.forEach((s, j) => {
@@ -211,7 +217,7 @@ export function render() {
     toggle(el) {
       const i = +el.dataset.i, j = +el.dataset.j;
       const e = a.entries[i];
-      const last = stats.lastEntry(e.exId, a.start);
+      const last = stats.lastEntry(e.exId, a.start, stats.machineOf(e));
       let startedRest = false;
       if (j >= 0) {
         const s = e.sets[j];
@@ -254,7 +260,7 @@ export function render() {
     'apply-sug'(el) {
       const i = +el.dataset.i, inc = +el.dataset.inc;
       const e = a.entries[i];
-      const ls = stats.lastEntry(e.exId, a.start)?.entry.sets || [];
+      const ls = stats.lastEntry(e.exId, a.start, stats.machineOf(e))?.entry.sets || [];
       e.sets.forEach((s, j) => {
         const base = ls[j] || ls[ls.length - 1];
         if (!s.done && base) s.w = Math.round(((base.w || 0) + inc) * 100) / 100;
@@ -262,14 +268,19 @@ export function render() {
       W.saveActive(); refreshCard(a, i);
       toast(`Sumé ${fmtKg(inc)} kg a cada serie 💪`);
     },
-    hist(el) { showHistory(a.entries[+el.dataset.i].exId, a.start); },
+    hist(el) { const e = a.entries[+el.dataset.i]; showHistory(e.exId, a.start, stats.machineOf(e)); },
+    mach(el) {
+      const i = +el.dataset.i;
+      const e = a.entries[i];
+      machineSheet(e.exId, e.machine, m => { e.machine = m; W.saveActive(); refreshCard(a, i); });
+    },
     note(el) { a.entries[+el.dataset.i].note = el.value; W.saveActive(); },
     notes(el) { a.notes = el.value; W.saveActive(); },
     info(el) { showInfo(getEx(a.entries[+el.dataset.i].exId)); },
     menu(el) {
       const i = +el.dataset.i;
       const e = a.entries[i];
-      const workW = Math.max(0, ...e.sets.map(s => s.w || 0)) || (stats.lastEntry(e.exId, a.start)?.entry.sets || []).reduce((m, s) => Math.max(m, s.w || 0), 0);
+      const workW = Math.max(0, ...e.sets.map(s => s.w || 0)) || (stats.lastEntry(e.exId, a.start, stats.machineOf(e))?.entry.sets || []).reduce((m, s) => Math.max(m, s.w || 0), 0);
       const sh = openSheet({
         title: e.name,
         html: `<div class="menu">
@@ -283,7 +294,7 @@ export function render() {
           <button class="danger" data-act="m-del">${ic('trash')} Quitar de este entrenamiento</button>
         </div>`,
         handlers: {
-          'm-ai': () => { sh.close(); adviseExercise(e.exId, e.target, e.sets); },
+          'm-ai': () => { sh.close(); adviseExercise(e.exId, e.target, e.sets, stats.machineOf(e)); },
           'm-info': () => { sh.close(); showInfo(getEx(e.exId)); },
           'm-warm': () => { sh.close(); warmupSheet(workW); },
           'm-plates': () => { sh.close(); plateCalc(workW); },

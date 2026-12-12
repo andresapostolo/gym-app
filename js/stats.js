@@ -14,13 +14,28 @@ export function sessions() {
   return store.all('session').sort((a, b) => b.start - a.start);
 }
 
-export function lastEntry(exId, before = Infinity) {
+// Máquina en la que se hizo (dos poleas "de 60 kg" pueden pesar distinto). '' = sin especificar.
+export const machineOf = e => String(e?.machine || '').trim();
+const sameMachine = (e, machine) => machine === undefined || machineOf(e) === machine;
+
+// Última vez que hiciste el ejercicio. Si pasás `machine`, solo cuenta esa misma máquina.
+export function lastEntry(exId, before = Infinity, machine) {
   for (const s of sessions()) {
     if (s.start >= before) continue;
-    const e = s.entries.find(x => x.exId === exId);
+    const e = s.entries.find(x => x.exId === exId && sameMachine(x, machine));
     if (e) return { session: s, entry: e };
   }
   return null;
+}
+
+// Máquinas usadas para un ejercicio, de la más reciente a la más vieja.
+export function machinesFor(exId) {
+  const out = [];
+  for (const s of sessions()) for (const e of s.entries) {
+    const m = machineOf(e);
+    if (e.exId === exId && m && !out.includes(m)) out.push(m);
+  }
+  return out;
 }
 
 export function volume(s) {
@@ -43,15 +58,15 @@ export function entryBest(e) {
   return { maxW, best, maxR, vol, bestSet, dur: e.dur || 0 };
 }
 
-export function bests(exId, before = Infinity) {
-  const out = { maxW: 0, best: 0, maxR: 0, maxDur: 0, count: 0, maxWSet: null, date: null };
+export function bests(exId, before = Infinity, machine) {
+  const out = { maxW: 0, best: 0, maxR: 0, maxDur: 0, count: 0, maxWSet: null, maxWMachine: '', date: null };
   for (const s of sessions()) {
     if (s.start >= before) continue;
     for (const e of s.entries) {
-      if (e.exId !== exId) continue;
+      if (e.exId !== exId || !sameMachine(e, machine)) continue;
       out.count++;
       const b = entryBest(e);
-      if (b.maxW > out.maxW) { out.maxW = b.maxW; out.date = s.start; out.maxWSet = (e.sets || []).find(x => x.w === b.maxW); }
+      if (b.maxW > out.maxW) { out.maxW = b.maxW; out.date = s.start; out.maxWSet = (e.sets || []).find(x => x.w === b.maxW); out.maxWMachine = machineOf(e); }
       if (b.best > out.best) out.best = b.best;
       if (b.maxR > out.maxR) out.maxR = b.maxR;
       if (b.dur > out.maxDur) out.maxDur = b.dur;
@@ -60,10 +75,10 @@ export function bests(exId, before = Infinity) {
   return out;
 }
 
-export function history(exId) {
+export function history(exId, machine) {
   const out = [];
   for (const s of sessions()) {
-    for (const e of s.entries) if (e.exId === exId) out.push({ x: s.start, s, e, ...entryBest(e) });
+    for (const e of s.entries) if (e.exId === exId && sameMachine(e, machine)) out.push({ x: s.start, s, e, m: machineOf(e), ...entryBest(e) });
   }
   return out.reverse();
 }
@@ -73,11 +88,13 @@ export function prsForSession(s) {
   const prs = [];
   for (const e of s.entries) {
     if (e.type !== 'w' && e.type !== 'r') continue;
-    const prev = bests(e.exId, s.start);
-    if (!prev.count) continue; // primera vez: no cuenta como récord
+    // Solo se compara con la misma máquina: un récord en una polea "más liviana" no es récord real.
+    const m = machineOf(e);
+    const prev = bests(e.exId, s.start, m);
+    if (!prev.count) continue; // primera vez (en esta máquina): no cuenta como récord
     const b = entryBest(e);
     if (e.type === 'w') {
-      if (b.maxW > prev.maxW) prs.push({ exId: e.exId, name: e.name, text: `Peso máximo: ${b.maxW} kg` });
+      if (b.maxW > prev.maxW) prs.push({ exId: e.exId, name: e.name, text: `Peso máximo: ${b.maxW} kg${m ? ` (${m})` : ''}` });
       else if (b.best > prev.best + 0.01) prs.push({ exId: e.exId, name: e.name, text: `1RM estimado: ${Math.round(b.best * 10) / 10} kg` });
     } else if (b.maxR > prev.maxR) prs.push({ exId: e.exId, name: e.name, text: `Más repeticiones: ${b.maxR}` });
   }

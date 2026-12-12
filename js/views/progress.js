@@ -84,7 +84,7 @@ export function render() {
 
       <div class="card">
         <div class="card-title"><h3>${ic('trophy')} Récords personales</h3></div>
-        ${recs.length ? recs.map(x => `<a class="hist-row" href="#/ejercicio/${encodeURIComponent(x.e.id)}"><span>${esc(x.e.name)}</span><b>${fmtKg(x.b.maxW)} kg</b></a>`).join('') : '<p class="muted small">Todavía no hay récords.</p>'}
+        ${recs.length ? recs.map(x => `<a class="hist-row" href="#/ejercicio/${encodeURIComponent(x.e.id)}"><span>${esc(x.e.name)}${x.b.maxWMachine ? `<small class="m-tag">${esc(x.b.maxWMachine)}</small>` : ''}</span><b>${fmtKg(x.b.maxW)} kg</b></a>`).join('') : '<p class="muted small">Todavía no hay récords.</p>'}
       </div>
 
       <div class="card">
