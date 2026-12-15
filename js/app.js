@@ -11,6 +11,7 @@ import * as hist from './views/history.js';
 import * as progress from './views/progress.js';
 import * as settings from './views/settings.js';
 import * as auth from './views/auth.js';
+import * as coach from './views/coach.js';
 
 const routes = {
   hoy: today.render,
@@ -22,9 +23,10 @@ const routes = {
   historial: hist.renderList,
   sesion: hist.renderDetail,
   progreso: progress.render,
+  coach: coach.render,
   ajustes: settings.render
 };
-const TAB_OF = { hoy: 'hoy', entreno: 'hoy', rutinas: 'rutinas', rutina: 'rutinas', ejercicios: 'ejercicios', ejercicio: 'ejercicios', historial: 'historial', sesion: 'historial', progreso: 'progreso', ajustes: '' };
+const TAB_OF = { hoy: 'hoy', entreno: 'hoy', rutinas: 'rutinas', rutina: 'rutinas', ejercicios: 'rutinas', ejercicio: 'rutinas', coach: 'coach', historial: 'historial', sesion: 'historial', progreso: 'progreso', ajustes: '' };
 
 const $view = document.getElementById('view');
 const $top = document.getElementById('topbar');

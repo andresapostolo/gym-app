@@ -6,6 +6,7 @@ import { ic, esc, DAYS_LONG, DAYS_LETTER, WEEK_ORDER, openSheet, confirmDialog, 
 import { sortedRoutines, estMinutes, itemSummary, startRoutine } from './today.js';
 import { openPicker } from './picker.js';
 import { isPerSet, repTargets } from '../stats.js';
+import { draftCoach } from './coach.js';
 
 const COLORS = ['#c6f432', '#4cc9f0', '#ff9f43', '#f72585', '#9b5de5', '#2ec4b6', '#ffd166', '#ef476f'];
 const RESTS = [30, 45, 60, 90, 120, 180];
@@ -26,6 +27,7 @@ export function renderList() {
     title: 'Rutinas',
     actions: `<button class="icon-btn" data-act="new" aria-label="Nueva rutina">${ic('plus')}</button>`,
     html: `
+      <button class="card nav-card" data-act="lib">${ic('book')}<div class="lr-main"><b>Biblioteca de ejercicios</b><small>Buscá, mirá cómo se hacen y tus récords</small></div>${ic('right', 'chev')}</button>
       <div class="card"><div class="card-title"><h3>Plan semanal</h3></div>${week}</div>
       <h3 class="section">Mis rutinas</h3>
       ${rs.map(r => `<div class="card routine-row" style="--rc:${esc(r.color || 'var(--accent)')}" data-act="open" data-id="${esc(r.id)}">
@@ -34,8 +36,11 @@ export function renderList() {
         <button class="icon-btn filled" data-act="start" data-id="${esc(r.id)}" aria-label="Empezar">${ic('play')}</button>
       </div>`).join('') || '<div class="empty">Todavía no tenés rutinas.</div>'}
       <button class="btn btn-ghost btn-block" data-act="new">${ic('plus')} Nueva rutina</button>
+      <button class="btn btn-ghost btn-block" data-act="ask-coach">${ic('spark')} Pedile una rutina al coach</button>
     `,
     handlers: {
+      lib: () => nav('#/ejercicios'),
+      'ask-coach': () => draftCoach('Armame una rutina de '),
       open: (el, ev) => { if (ev.target.closest('[data-act="start"]')) return; nav('#/rutina/' + el.dataset.id); },
       start: (el, ev) => { ev.stopPropagation(); const r = store.get(el.dataset.id); if (r) startRoutine(r); },
       new: () => {

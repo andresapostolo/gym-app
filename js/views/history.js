@@ -6,6 +6,44 @@ import { nav, rerender } from '../router.js';
 import { ic, esc, fmtKg, fmtDate, fmtDur, MONTHS, DAYS_LETTER, WEEK_ORDER, openSheet, confirmDialog, toast, parseNum } from '../ui.js';
 import { openPicker } from './picker.js';
 import { wantsMachine, machineSheet } from './machine.js';
+import * as DL from '../deload.js';
+import * as C from '../coach.js';
+import { aiReady, mdToHtml } from '../ai.js';
+import { askCoach } from './coach.js';
+
+// Activar una semana de descarga a mano: elegís cuándo, y los porcentajes te los propone el coach.
+function deloadSheet() {
+  const t = DL.todayKey(), nm = DL.nextMonday(t);
+  const s = openSheet({
+    title: 'Semana de descarga',
+    html: `<p class="muted small">Una semana más liviana para recuperar: menos series y menos peso. ${aiReady() ? 'El coach mira cómo venís y te propone cuánto bajar; vos confirmás con "Aplicar".' : ''}</p>
+      <label class="lbl">Empieza</label>
+      <div class="chips"><button class="chip on" data-act="when" data-v="${t}">Hoy</button><button class="chip" data-act="when" data-v="${nm}">El lunes ${esc(nm.split('-').reverse().slice(0, 2).join('/'))}</button></div>
+      <input class="input mt-s" type="date" id="dl-start" value="${t}" min="${t}">
+      <label class="lbl">Días</label>
+      <input class="input" id="dl-days" inputmode="numeric" value="7">
+      ${aiReady() ? `<button class="btn btn-primary btn-block mt" data-act="ask">${ic('spark')} Que el coach arme los porcentajes</button>` : ''}
+      <details class="mt"><summary class="muted small">Ponerlos yo</summary>
+        <div class="grid2 mt-s"><div><label class="lbl">Menos series (%)</label><input class="input" id="dl-s" inputmode="numeric" placeholder="ej. 40"></div>
+        <div><label class="lbl">Menos peso (%)</label><input class="input" id="dl-w" inputmode="numeric" placeholder="ej. 10"></div></div>
+        <button class="btn btn-ghost btn-block mt-s" data-act="manual">Activar</button></details>`,
+    handlers: {
+      when: el => { s.el.querySelectorAll('[data-act="when"]').forEach(b => b.classList.toggle('on', b === el)); s.el.querySelector('#dl-start').value = el.dataset.v; },
+      ask: () => {
+        const st = s.el.querySelector('#dl-start').value || t;
+        const n = Math.max(3, Math.min(14, parseInt(s.el.querySelector('#dl-days').value, 10) || 7));
+        s.close();
+        askCoach(`Quiero hacer una semana de descarga desde el ${st} por ${n} días. Mirá cómo vengo y proponeme cuánto bajar las series y el peso (acción "descarga").`);
+      },
+      manual: () => {
+        const sp = parseNum(s.el.querySelector('#dl-s').value), wp = parseNum(s.el.querySelector('#dl-w').value);
+        if (sp == null && wp == null) { toast('Poné al menos un porcentaje'); return; }
+        DL.create({ start: s.el.querySelector('#dl-start').value || t, days: parseInt(s.el.querySelector('#dl-days').value, 10) || 7, setsPct: sp || 0, weightPct: wp || 0, by: 'manual' });
+        s.close(); rerender(); toast('Semana de descarga activada');
+      }
+    }
+  });
+}
 
 // Dónde va un ejercicio agregado después: respeta el orden de la rutina si se puede.
 function insertIndex(s, exId) {
@@ -22,6 +60,7 @@ function routineItem(s, exId) {
 }
 
 let ym = null; // { y, m }
+C.onUpdate(() => { if (/^#\/sesion\/.+\/nuevo$/.test(location.hash)) rerender(); });
 
 export function renderList() {
   const now = new Date();
@@ -36,10 +75,12 @@ export function renderList() {
   const todayKey = stats.dateKey(Date.now());
   let cells = '';
   for (let i = 0; i < offset; i++) cells += '<div class="cd empty"></div>';
+  const deloads = DL.all();
   for (let d = 1; d <= daysIn; d++) {
     const key = `${ym.y}-${String(ym.m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const ss = byDate.get(key) || [];
-    cells += `<button class="cd ${ss.length ? 'has' : ''} ${key === todayKey ? 'today' : ''}" ${ss.length ? `data-act="day" data-key="${key}" style="--dc:${esc(ss[0].color || 'var(--accent)')}"` : 'disabled'}>${d}</button>`;
+    const dl = deloads.some(x => DL.covers(x, key)) || ss.some(x => x.deload);
+    cells += `<button class="cd ${ss.length ? 'has' : ''} ${dl ? 'dl' : ''} ${key === todayKey ? 'today' : ''}" ${ss.length ? `data-act="day" data-key="${key}" style="--dc:${esc(ss[0].color || 'var(--accent)')}"` : 'disabled'}>${d}</button>`;
   }
   const monthSessions = all.filter(s => { const d = new Date(s.start); return d.getFullYear() === ym.y && d.getMonth() === ym.m; });
   const monthVol = monthSessions.reduce((v, s) => v + stats.volume(s), 0);
@@ -59,14 +100,29 @@ export function renderList() {
           <button class="icon-btn" data-act="next" aria-label="Mes siguiente">${ic('right')}</button>
         </div>
         <div class="cal">${WEEK_ORDER.map(d => `<div class="cw">${DAYS_LETTER[d]}</div>`).join('')}${cells}</div>
+        ${deloads.length ? `<div class="cal-legend"><span><i class="lg-has"></i> Entrenaste</span><span><i class="lg-dl"></i> Descarga</span></div>` : ''}
         ${monthSessions.length ? `<p class="muted small center">${fmtKg(monthVol)} kg levantados este mes</p>` : ''}
       </div>
+      ${(() => {
+        const cur = DL.on() || DL.next();
+        return cur ? `<div class="card deload-banner">${ic('battery')}<div><b>${DL.on() ? 'Semana de descarga' : 'Descarga programada'}</b>
+          <small>${esc(DL.rangeText(cur))} · ${esc(DL.pctText(cur))} · ${cur.by === 'coach' ? 'la propuso el coach' : 'la activaste vos'}</small>
+          ${cur.reason ? `<small>${esc(cur.reason)}</small>` : ''}</div>
+          <button class="icon-btn sm" data-act="dl-cancel" data-id="${esc(cur.id)}" aria-label="Cancelar descarga">${ic('x')}</button></div>`
+          : `<button class="btn btn-ghost btn-block" data-act="dl-new">${ic('battery')} Activar semana de descarga</button>`;
+      })()}
       ${monthSessions.map(s => `<button class="card sess-row" data-act="open" data-id="${esc(s.id)}" id="s-${esc(s.date)}" style="--rc:${esc(s.color || 'var(--accent)')}">
         <div class="rr-bar"></div>
         <div class="lr-main"><b>${esc(s.routineName)}</b><small>${fmtDate(s.start)} · ${fmtDur(s.end - s.start)} · ${s.entries.length} ejercicios${stats.volume(s) ? ` · ${fmtKg(stats.volume(s))} kg` : ''}</small></div>
         ${ic('right', 'chev')}</button>`).join('') || '<div class="empty">No hay entrenamientos en este mes.</div>'}
     `,
     handlers: {
+      'dl-new': () => deloadSheet(),
+      'dl-cancel': async el => {
+        if (await confirmDialog('Se cancela la semana de descarga. Los entrenamientos que ya hiciste quedan como están.', { ok: 'Cancelar descarga', danger: true, title: '¿Cancelar la descarga?' })) {
+          DL.cancel(el.dataset.id); rerender();
+        }
+      },
       prev: () => { ym.m--; if (ym.m < 0) { ym.m = 11; ym.y--; } rerender(); },
       next: () => { ym.m++; if (ym.m > 11) { ym.m = 0; ym.y++; } rerender(); },
       day: el => {
@@ -114,12 +170,19 @@ export function renderDetail(id, flag) {
     html: `
       ${isNew ? `<div class="card celebrate"><div class="big-emoji">🎉</div><h2>¡Entrenamiento terminado!</h2><p class="muted">Buen trabajo. Quedó guardado en tu historial.</p></div>` : ''}
       <h1 class="sess-title">${esc(s.routineName)}</h1>
+      ${s.deload ? `<span class="pill dl-pill">${ic('battery')} Semana de descarga</span>` : ''}
       <p class="muted">${fmtDate(s.start, true)} · ${new Date(s.start).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</p>
       <div class="stats3">
         <div class="stat"><small>Duración</small><b>${fmtDur(s.end - s.start)}</b></div>
         <div class="stat"><small>Volumen</small><b>${fmtKg(vol)} kg</b></div>
         <div class="stat"><small>Series</small><b>${stats.setCount(s)}</b></div>
       </div>
+      ${(() => {
+        const p = C.postFor(s.id);
+        if (p) return `<div class="bub coach"><small class="muted">${ic('spark')} Tu coach:</small>${mdToHtml(p.text)}</div>`;
+        if (isNew && aiReady() && C.postBusy(s.id)) return `<div class="bub coach wait"><span class="dots"><i></i><i></i><i></i></span> Tu coach está mirando cómo te fue…</div>`;
+        return '';
+      })()}
       ${prs.length ? `<div class="card prs"><h3>${ic('trophy')} Récords nuevos</h3>${prs.map(p => `<div class="pr-row"><b>${esc(p.name)}</b><span>${esc(p.text)}</span></div>`).join('')}</div>` : ''}
       ${entries || '<div class="empty">Sin ejercicios registrados.</div>'}
       ${s.notes ? `<div class="card"><h3>Notas</h3><p>${esc(s.notes)}</p></div>` : ''}
@@ -127,6 +190,7 @@ export function renderDetail(id, flag) {
       <p class="muted small center">Tocá una serie para corregirla.</p>
       <button class="btn btn-text danger btn-block" data-act="del">${ic('trash')} Eliminar entrenamiento</button>
     `,
+    after: () => { if (isNew) C.afterWorkout(s); },
     handlers: {
       'edit-set': el => {
         const e = s.entries[+el.dataset.i];

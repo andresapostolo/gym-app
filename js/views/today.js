@@ -6,6 +6,41 @@ import { getEx, thumb } from '../catalog.js';
 import { nav } from '../router.js';
 import { authState } from './auth.js';
 import { ic, esc, DAYS_LONG, DAYS_LETTER, MONTHS, WEEK_ORDER, confirmDialog, fmtDur, fmtKg } from '../ui.js';
+import * as C from '../coach.js';
+import * as DL from '../deload.js';
+import { aiReady, mdToHtml } from '../ai.js';
+import { actionCard, actionHandlers, askCoach } from './coach.js';
+
+// Mensajes del coach para hoy (no es un chat: son consejos del día)
+function coachToday() {
+  const s = C.state();
+  const dl = DL.on(), nx = DL.next();
+  let html = '';
+  if (dl) html += `<div class="card deload-banner">${ic('battery')}<div><b>Semana de descarga</b><small>${esc(DL.rangeText(dl))} · ${esc(DL.pctText(dl))}</small></div></div>`;
+  else if (nx) html += `<div class="card deload-banner soft">${ic('battery')}<div><b>Descarga programada</b><small>${esc(DL.rangeText(nx))} · ${esc(DL.pctText(nx))}</small></div></div>`;
+  if (!aiReady()) return html;
+  const doc = C.dayDoc();
+  let body = '';
+  if (doc) {
+    body += (doc.msgs || []).map(m => `<div class="bub coach">${mdToHtml(m.text)}</div>`).join('');
+    body += (doc.actions || []).map((a, i) => actionCard('coachday', doc.id, i, a)).join('');
+    body += (doc.post || []).map(p => `<div class="bub coach"><small class="muted">Sobre ${esc(p.name)}:</small>${mdToHtml(p.text)}</div>`).join('');
+  }
+  if (s.dayBusy) body += `<div class="bub coach wait"><span class="dots"><i></i><i></i><i></i></span> Tu coach está mirando cómo venís…</div>`;
+  else if (!doc && s.dayError) body += `<div class="chat-err">${esc(s.dayError)} <button class="link-btn" data-act="coach-retry">Reintentar</button></div>`;
+  if (!body) return html;
+  return html + `<div class="coach-day">
+    <div class="card-title"><h3>${ic('spark')} Tu coach para hoy</h3>${doc && !s.dayBusy ? `<button class="icon-btn sm" data-act="coach-retry" aria-label="Pedir mensajes nuevos">${ic('sync')}</button>` : ''}</div>
+    ${body}
+    <button class="btn btn-text btn-block" data-act="coach-talk">${ic('chat')} Hablar con el coach</button></div>`;
+}
+store.onChange(src => {
+  if (src === 'status' && store.cloud.status === 'ok' && /^#?\/?(hoy)?$/.test(location.hash)) C.ensureToday();
+});
+C.onUpdate(() => {
+  const el = document.getElementById('coach-today');
+  if (el && location.hash.replace(/^#\/?/, '').split('/')[0] in { '': 1, hoy: 1 }) el.innerHTML = coachToday();
+});
 
 export const sortedRoutines = () => store.all('routine').sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name));
 
@@ -94,7 +129,7 @@ export function render() {
       <div><b>Ya entrenaste hoy: ${esc(s.routineName)}</b><div class="muted small">${fmtDur(s.end - s.start)} · ${fmtKg(stats.volume(s))} kg de volumen</div></div>${ic('right')}</button>`).join('');
   }
   if (todays.length) {
-    main += todays.map(r => routineCard(r, { big: true })).join('');
+    main += todays.map(r => routineCard(r)).join('');
   } else {
     main += `<div class="card rest-day"><div class="big-emoji">😴</div><h2>Día de descanso</h2>
       <p class="muted">Hoy no tenés rutina asignada. Recuperar también es entrenar.</p></div>`;
@@ -115,6 +150,7 @@ export function render() {
         <h1>${todays.length ? (todays.length === 1 ? `Hoy toca ${esc(todays[0].name)}` : 'Hoy toca') : 'Hoy descansás'}</h1>
       </div>
       ${main}
+      <div id="coach-today">${coachToday()}</div>
       <div class="card">
         <div class="card-title"><h3>Esta semana</h3><span class="pill">${ic('flame')} ${streak} ${streak === 1 ? 'semana seguida' : 'semanas seguidas'}</span></div>
         <div class="week">${weekDays}</div>
@@ -124,7 +160,11 @@ export function render() {
       ${otherHtml || '<div class="empty small">No tenés rutinas. Creá una en la pestaña Rutinas.</div>'}
       <button class="btn btn-ghost btn-block mt" data-act="free">${ic('plus')} Entrenamiento libre</button>
     `,
+    after: () => { C.ensureToday(); },
     handlers: {
+      ...actionHandlers,
+      'coach-talk': () => nav('#/coach'),
+      'coach-retry': () => C.ensureToday({ force: true }),
       start: el => { const r = store.get(el.dataset.id); if (r) startRoutine(r); },
       resume: () => nav('#/entreno'),
       free: () => startRoutine(null),

@@ -2,6 +2,7 @@
 import * as store from './store.js';
 import { getEx } from './catalog.js';
 import * as stats from './stats.js';
+import * as DL from './deload.js';
 import { ic, clock, toast, vibrate } from './ui.js';
 
 let active = null;
@@ -26,6 +27,7 @@ export function makeEntry(item) {
 }
 
 export function startWorkout(routine) {
+  const dl = DL.on();
   active = {
     id: store.uid(),
     routineId: routine?.id || null,
@@ -33,7 +35,9 @@ export function startWorkout(routine) {
     color: routine?.color || null,
     start: Date.now(),
     notes: '',
-    entries: (routine?.items || []).map(makeEntry)
+    entries: (routine?.items || []).map(it => makeEntry(dl ? { ...it, sets: DL.deloadSets(parseInt(it.sets, 10) || 3, dl) } : it)),
+    // Semana de descarga: menos series (ya aplicadas arriba) y menos peso (en las sugerencias)
+    deload: dl ? { id: dl.id, setsPct: dl.setsPct, weightPct: dl.weightPct } : null
   };
   saveActive();
   return active;
@@ -60,6 +64,7 @@ export function finishWorkout() {
     id: active.id, routineId: active.routineId, routineName: active.routineName, color: active.color,
     start: active.start, end, date: stats.dateKey(active.start), notes: active.notes || '', entries
   };
+  if (active.deload) session.deload = true;
   store.put('session', session);
   active = null;
   store.metaSet('active', null);

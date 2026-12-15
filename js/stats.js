@@ -19,13 +19,17 @@ export const machineOf = e => String(e?.machine || '').trim();
 const sameMachine = (e, machine) => machine === undefined || machineOf(e) === machine;
 
 // Última vez que hiciste el ejercicio. Si pasás `machine`, solo cuenta esa misma máquina.
+// Las semanas de descarga no cuentan como "última vez" (eran más livianas a propósito), salvo que no haya otra.
 export function lastEntry(exId, before = Infinity, machine) {
+  let fallback = null;
   for (const s of sessions()) {
     if (s.start >= before) continue;
     const e = s.entries.find(x => x.exId === exId && sameMachine(x, machine));
-    if (e) return { session: s, entry: e };
+    if (!e) continue;
+    if (!s.deload) return { session: s, entry: e };
+    if (!fallback) fallback = { session: s, entry: e };
   }
-  return null;
+  return fallback;
 }
 
 // Máquinas usadas para un ejercicio, de la más reciente a la más vieja.

@@ -16,6 +16,7 @@ export function renderList() {
   };
   return {
     title: 'Ejercicios',
+    back: '#/rutinas',
     actions: `<button class="icon-btn" data-act="create" aria-label="Crear ejercicio">${ic('plus')}</button>`,
     html: `
       <label class="btn btn-ghost btn-block ai-cam">${ic('camera')} ¿Qué máquina es? Sacale una foto

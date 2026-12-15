@@ -1,6 +1,6 @@
 // Service worker: permite usar la app sin señal.
 // Cuando subas cambios, aumentá VERSION para que los celulares bajen la versión nueva.
-const VERSION = 'mi-gym-v8';
+const VERSION = 'mi-gym-v9';
 const CDN_CACHE = 'mi-gym-cdn-v2';
 const SHELL = [
   './', 'index.html', 'manifest.json', 'css/styles.css',
@@ -8,7 +8,7 @@ const SHELL = [
   'js/catalog.js', 'js/ai.js', 'js/exercise-data.js', 'js/stats.js', 'js/workout.js',
   'js/views/today.js', 'js/views/train.js', 'js/views/routines.js', 'js/views/library.js',
   'js/views/history.js', 'js/views/progress.js', 'js/views/settings.js', 'js/views/auth.js',
-  'js/views/picker.js', 'js/views/tools.js', 'js/views/machine.js',
+  'js/views/picker.js', 'js/views/tools.js', 'js/views/machine.js', 'js/views/coach.js', 'js/coach.js', 'js/deload.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
 ];
 

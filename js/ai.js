@@ -78,13 +78,13 @@ export function historyContext(days = 28) {
   if (!ss.length) return `(no hay entrenamientos en los últimos ${days} días)`;
   return ss.map(s => {
     const mins = s.end ? Math.round((s.end - s.start) / 60000) : null;
-    return `${fmtDate(s.start)} · ${s.routineName || 'Entrenamiento'}${mins ? ` · ${mins} min` : ''}\n` +
-      s.entries.map(e => `  - ${e.name}: ${setsStr(e)}${e.note ? ` (nota: ${e.note})` : ''}`).join('\n') +
+    return `${fmtDate(s.start)} · ${s.routineName || 'Entrenamiento'}${mins ? ` · ${mins} min` : ''}${s.deload ? ' · SEMANA DE DESCARGA' : ''}\n` +
+      s.entries.map(e => `  - ${e.name}${e.machine ? ` ["${e.machine}"]` : ''}: ${setsStr(e)}${e.note ? ` (nota: ${e.note})` : ''}`).join('\n') +
       (s.notes ? `\n  Notas: ${s.notes}` : '');
   }).join('\n');
 }
 
-function bodyContext() {
+export function bodyContext() {
   const b = store.all('body').sort((a, c) => a.ts - c.ts);
   if (!b.length) return '';
   const last = b[b.length - 1];

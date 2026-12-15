@@ -4,7 +4,8 @@ import * as stats from '../stats.js';
 import { getEx, GROUPS } from '../catalog.js';
 import { rerender } from '../router.js';
 import { ic, esc, fmtKg, fmtDate, lineChart, parseNum, toast, confirmDialog } from '../ui.js';
-import { analyzeTraining } from '../ai.js';
+import { askCoach } from './coach.js';
+const analyzeTraining = q => askCoach(q || 'Analizá cómo vengo: constancia, en qué progresé, dónde estoy estancado y 3 consejos concretos para la semana que viene.');
 
 let sel = null, metric = 'best';
 
