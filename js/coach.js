@@ -3,6 +3,7 @@
 import * as store from './store.js';
 import * as stats from './stats.js';
 import * as DL from './deload.js';
+import { closedOn, closedNext } from './closed.js';
 import { getEx, allEx, groupName, loadFullDb, importFromFull } from './catalog.js';
 import { askAI, aiReady, historyContext, bodyContext } from './ai.js';
 import { DAYS_LONG, MONTHS, fmtKg, fmtDate, norm } from './ui.js';
@@ -113,6 +114,9 @@ ${weeksCtx(12)}
 
 ## Semana de descarga
 ${deloadCtx()}
+
+## Días que el gimnasio cierra (próximas 2 semanas)
+${closedNext().map(c => `${c.key}: cerrado por ${c.name}`).join('\n') || 'Ninguno.'}
 
 ${bodyContext() || ''}
 Racha: ${stats.weekStreak()} semanas seguidas entrenando. Incremento mínimo de peso que uso: ${fmtKg(store.settings().inc)} kg.
@@ -367,7 +371,8 @@ export async function ensureToday({ force = false } = {}) {
   st.dayBusy = true; st.dayError = ''; notify();
   try {
     const dow = new Date().getDay();
-    const todays = store.all('routine').filter(r => (r.days || []).includes(dow));
+    const closed = closedOn(key);
+    const todays = closed ? [] : store.all('routine').filter(r => (r.days || []).includes(dow));
     const done = stats.sessions().filter(s => s.date === key);
     const prompt = `${RULES}
 
@@ -378,7 +383,7 @@ ${chatCtx(Date.now(), 8)}
 
 ## Tarea
 Es el primer vistazo del día a la app. Escribime de 1 a 3 mensajes CORTOS (1 o 2 oraciones cada uno) para HOY, en "mensajes".
-${todays.length ? `Hoy toca: ${todays.map(r => r.name).join(' y ')}. La última vez que hice cada ejercicio:\n${todays.map(lastTimes).join('\n')}` : 'Hoy no tengo rutina asignada (día de descanso).'}
+${todays.length ? `Hoy toca: ${todays.map(r => r.name).join(' y ')}. La última vez que hice cada ejercicio:\n${todays.map(lastTimes).join('\n')}` : closed ? `Hoy el gimnasio está CERRADO por ${closed.name}: no me mandes a entrenar.` : 'Hoy no tengo rutina asignada (día de descanso).'}
 ${done.length ? `Ya entrené hoy: ${done.map(s => s.routineName).join(', ')}.` : ''}
 Ideas: qué subir o mantener hoy (con kilos), algo de mi memoria (molestias, objetivos), constancia.
 Si por las semanas seguidas sin descarga, estancamiento o cansancio hace falta una semana de descarga y no hay una activa ni programada, proponela con una acción "descarga" (vos elegís los porcentajes) y mencionalo en un mensaje. No propongas otras acciones acá.

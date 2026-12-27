@@ -8,6 +8,7 @@ import { authState } from './auth.js';
 import { ic, esc, DAYS_LONG, DAYS_LETTER, MONTHS, WEEK_ORDER, confirmDialog, fmtDur, fmtKg } from '../ui.js';
 import * as C from '../coach.js';
 import * as DL from '../deload.js';
+import { closedOn } from '../closed.js';
 import { aiReady, mdToHtml } from '../ai.js';
 import { actionCard, actionHandlers, askCoach } from './coach.js';
 
@@ -91,7 +92,8 @@ export function render() {
   const dow = now.getDay();
   const act = W.getActive();
   const all = sortedRoutines();
-  const todays = all.filter(r => (r.days || []).includes(dow));
+  const closed = closedOn(stats.dateKey(Date.now()));
+  const todays = closed ? [] : all.filter(r => (r.days || []).includes(dow));
   const others = all.filter(r => !todays.includes(r));
   const todayKey = stats.dateKey(Date.now());
   const sess = stats.sessions();
@@ -99,12 +101,15 @@ export function render() {
 
   // semana actual
   const ws = stats.weekStart(Date.now());
+  const weekClosed = [];
   const weekDays = WEEK_ORDER.map((d, i) => {
     const ts = ws + i * 86400000;
     const key = stats.dateKey(ts + 3600000 * 3);
     const s = sess.find(x => x.date === key);
     const isToday = key === todayKey;
-    return `<div class="wd ${s ? 'done' : ''} ${isToday ? 'today' : ''}" ${s ? `style="--dc:${esc(s.color || 'var(--accent)')}"` : ''}>
+    const cl = closedOn(key);
+    if (cl) weekClosed.push(`${DAYS_LONG[d]} ${new Date(ts + 3600000 * 3).getDate()}: cerrado por ${cl.name}`);
+    return `<div class="wd ${s ? 'done' : ''} ${cl ? 'closed' : ''} ${isToday ? 'today' : ''}" ${s ? `style="--dc:${esc(s.color || 'var(--accent)')}"` : ''}>
       <span>${DAYS_LETTER[d]}</span><b>${new Date(ts + 3600000 * 3).getDate()}</b></div>`;
   }).join('');
   const weekCount = sess.filter(s => s.start >= ws).length;
@@ -130,6 +135,9 @@ export function render() {
   }
   if (todays.length) {
     main += todays.map(r => routineCard(r)).join('');
+  } else if (closed) {
+    main += `<div class="card rest-day closed-day"><div class="big-emoji">${closed.emoji}</div><h2>Cerrado por ${esc(closed.name)}</h2>
+      <p class="muted">Hoy el gimnasio no abre. Aprovechá para descansar.</p></div>`;
   } else {
     main += `<div class="card rest-day"><div class="big-emoji">😴</div><h2>Día de descanso</h2>
       <p class="muted">Hoy no tenés rutina asignada. Recuperar también es entrenar.</p></div>`;
@@ -147,7 +155,7 @@ export function render() {
       ${banner}
       <div class="hello">
         <div class="muted">${DAYS_LONG[dow]} ${now.getDate()} de ${MONTHS[now.getMonth()]}</div>
-        <h1>${todays.length ? (todays.length === 1 ? `Hoy toca ${esc(todays[0].name)}` : 'Hoy toca') : 'Hoy descansás'}</h1>
+        <h1>${todays.length ? (todays.length === 1 ? `Hoy toca ${esc(todays[0].name)}` : 'Hoy toca') : closed ? 'Gimnasio cerrado' : 'Hoy descansás'}</h1>
       </div>
       ${main}
       <div id="coach-today">${coachToday()}</div>
@@ -155,6 +163,7 @@ export function render() {
         <div class="card-title"><h3>Esta semana</h3><span class="pill">${ic('flame')} ${streak} ${streak === 1 ? 'semana seguida' : 'semanas seguidas'}</span></div>
         <div class="week">${weekDays}</div>
         <div class="muted small center">${weekCount} ${weekCount === 1 ? 'entrenamiento' : 'entrenamientos'} esta semana</div>
+        ${weekClosed.map(t => `<div class="closed-note">${esc(t)}</div>`).join('')}
       </div>
       <h3 class="section">${todays.length ? 'Otras rutinas' : '¿Querés entrenar igual?'}</h3>
       ${otherHtml || '<div class="empty small">No tenés rutinas. Creá una en la pestaña Rutinas.</div>'}

@@ -512,3 +512,9 @@ body.no-tabs #rest-bar { bottom: calc(var(--sab) + 10px); }
 .cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
 .lg-has { background: var(--accent); } .lg-dl { box-shadow: inset 0 0 0 2px #4cc9f0; }
 .dl-pill { color: #4cc9f0; margin-bottom: 8px; } .dl-pill .ic { color: #4cc9f0; }
+/* Gimnasio cerrado (feriados) */
+.cd.closed:not(.has), .wd.closed:not(.done) { background: rgba(255,92,92,.16); }
+.cd.closed:not(.has), .wd.closed:not(.done) b, .wd.closed:not(.done) span { color: #ff8080; }
+.closed-note { text-align: center; font-size: 13px; color: #ff8080; margin-top: 8px; }
+.closed-note::first-letter { text-transform: uppercase; }
+.closed-day { border-color: rgba(255,92,92,.4); }

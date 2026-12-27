@@ -7,6 +7,7 @@ import { ic, esc, fmtKg, fmtDate, fmtDur, MONTHS, DAYS_LETTER, WEEK_ORDER, openS
 import { openPicker } from './picker.js';
 import { wantsMachine, machineSheet } from './machine.js';
 import * as DL from '../deload.js';
+import { closedOn } from '../closed.js';
 import * as C from '../coach.js';
 import { aiReady, mdToHtml } from '../ai.js';
 import { askCoach } from './coach.js';
@@ -76,11 +77,14 @@ export function renderList() {
   let cells = '';
   for (let i = 0; i < offset; i++) cells += '<div class="cd empty"></div>';
   const deloads = DL.all();
+  const closedDays = [];
   for (let d = 1; d <= daysIn; d++) {
     const key = `${ym.y}-${String(ym.m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const ss = byDate.get(key) || [];
     const dl = deloads.some(x => DL.covers(x, key)) || ss.some(x => x.deload);
-    cells += `<button class="cd ${ss.length ? 'has' : ''} ${dl ? 'dl' : ''} ${key === todayKey ? 'today' : ''}" ${ss.length ? `data-act="day" data-key="${key}" style="--dc:${esc(ss[0].color || 'var(--accent)')}"` : 'disabled'}>${d}</button>`;
+    const cl = closedOn(key);
+    if (cl) closedDays.push(`${d} de ${MONTHS[ym.m]}: cerrado por ${cl.name}`);
+    cells += `<button class="cd ${ss.length ? 'has' : ''} ${cl ? 'closed' : ''} ${dl ? 'dl' : ''} ${key === todayKey ? 'today' : ''}" ${ss.length ? `data-act="day" data-key="${key}" style="--dc:${esc(ss[0].color || 'var(--accent)')}"` : 'disabled'}>${d}</button>`;
   }
   const monthSessions = all.filter(s => { const d = new Date(s.start); return d.getFullYear() === ym.y && d.getMonth() === ym.m; });
   const monthVol = monthSessions.reduce((v, s) => v + stats.volume(s), 0);
@@ -101,6 +105,7 @@ export function renderList() {
         </div>
         <div class="cal">${WEEK_ORDER.map(d => `<div class="cw">${DAYS_LETTER[d]}</div>`).join('')}${cells}</div>
         ${deloads.length ? `<div class="cal-legend"><span><i class="lg-has"></i> Entrenaste</span><span><i class="lg-dl"></i> Descarga</span></div>` : ''}
+        ${closedDays.map(t => `<div class="closed-note">${esc(t)}</div>`).join('')}
         ${monthSessions.length ? `<p class="muted small center">${fmtKg(monthVol)} kg levantados este mes</p>` : ''}
       </div>
       ${(() => {
