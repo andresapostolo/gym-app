@@ -23,3 +23,5 @@ Puerto interno: el que diga la variable `PORT` (Easypanel pone **80**; si no, 87
 - `GET /health` → `{ ok: true }`
 - `GET /status` (con `Authorization: Bearer <código>`) → consultas usadas hoy
 - `POST /ask` (con código) → `{ prompt, image?, schema? }` → `{ text, data?, used, limit }`
+
+Control automático: `health.mjs` corre cada minuto dentro del contenedor (`HEALTHCHECK` del Dockerfile). Si falla 3 veces seguidas, Docker reinicia solo este servicio.
